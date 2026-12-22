@@ -115,6 +115,47 @@ Drop captures in the browser, then open the diagram or save it as one HTML file.
 - A time range does not reduce the upload: the whole file is sent.
 - Memory is about 2 to 4.5 KB per packet (measured: 0.45 GB for 100,000 packets, 2.1 GB for 1,000,000). An analysis stops at 3/4 of the physical memory. 2 cores, 8 GB of memory and 20 GB of free disk are a reasonable start.
 
+## Uploading from the command line
+
+`pcap-upload.py` sends captures to the upload page, waits, and prints the findings and the link to the diagram. It is one file as well, so copy it to the machine that holds the captures.
+
+```bash
+cp .env.example .env && chmod 600 .env                  # then write the address and password into it
+python3 pcap-upload.py capture.pcapng
+python3 pcap-upload.py esx1:vmnic1=a.pcapng esx2:vmnic1=b.pcapng --title "Case 1234" --extract --save results/
+URL=$(python3 pcap-upload.py -q capture.pcapng)         # only the link
+```
+
+```
+Server    https://pcap.example.com/
+Captures  a.pcapng  12.3 MB  as esx1:vmnic1
+Done      uploaded 12.3 MB in 1.9 s, analyzed in 2.4 s
+
+Findings (2)
+  [HIGH] 10 packets disappear after esx1 vmnic1  [at 7.185 s]
+  ...
+
+Open the diagram    https://pcap.example.com/r/...
+Download            https://pcap.example.com/r/...?download
+Available until     2026-01-31 14:05, or until the server restarts
+```
+
+- Capture points, `--good`, `--ip`, `--port`, `--from`, `--to`, `--name`, `--title`, `--extract`, `--anonymize` and so on work as in `pcap-path.py`.
+- The server and its password can be given in three ways. Options come first, then the environment, then the file:
+
+  | | Server | Password |
+  |---|---|---|
+  | Option | `--server URL` | `--password-file FILE`, or `--password PASSWORD` (visible in the process list) |
+  | Environment | `PCAP_PATH_SERVER` | `PCAP_PATH_PASSWORD` |
+  | `.env` | `PCAP_PATH_SERVER=...` | `PCAP_PATH_PASSWORD=...` |
+
+  `.env` is read from the current directory; use `--env-file FILE` for another place. If the server needs a password and none is set, you are asked.
+- `--save DIR` also downloads the result, `--open` opens it in the browser, `--full` prints the path of each conversation.
+- For a certificate of your own CA, use `--cacert FILE`. With plain HTTP to another machine, a warning is shown.
+- Ctrl-C during the upload removes what was sent. During the analysis, the analysis goes on and the link is printed.
+- The exit code is 0 when the analysis was done, whether or not problems were found.
+- A reverse proxy must allow large uploads. In nginx, set `client_max_body_size 500m;` (the default is 1 MB).
+
 ## Supported traffic
 
 Any Ethernet / IP capture works, wherever it was taken.

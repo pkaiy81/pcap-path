@@ -140,6 +140,34 @@ python3 pcap-path.py --serve 0.0.0.0:8080 --password-file pw.txt    # ほかの�
 - 解析は来た順に 1 件ずつ行い、待っている人には前に何件あるかを出す。
 - メモリは 1 パケットあたり 2〜4.5 KB (実測: 10 万で 0.45 GB、30 万で 0.7〜1 GB、100 万で 2.1 GB)。VM の物理メモリの 3/4 を超えると中断する。目安は 2 コア、8 GB、空きディスク 20 GB。
 
+## コマンドでアップロードする — `pcap-upload.py`
+
+キャプチャをアップロード画面のサーバーに送り、解析が終わるのを待って、検出結果と図の URL を表示する。
+これも 1 ファイルで動くので、キャプチャのあるマシンにコピーして使える。
+
+```bash
+cp .env.example .env && chmod 600 .env                  # アドレスとパスワードを書き込む
+python3 pcap-upload.py capture.pcapng
+python3 pcap-upload.py esx1:vmnic1=a.pcapng esx2:vmnic1=b.pcapng --title "Case 1234" --extract --save results/
+URL=$(python3 pcap-upload.py -q capture.pcapng)         # URL だけを出す
+```
+
+- 採取点の指定、`--good`、`--ip`、`--port`、`--from`、`--to`、`--name`、`--title`、`--extract`、`--anonymize` などは `pcap-path.py` と同じ。
+- サーバーとパスワードの指定方法は 3 通り。オプション、環境変数、ファイルの順に優先する。
+
+  | | サーバー | パスワード |
+  |---|---|---|
+  | オプション | `--server URL` | `--password-file FILE`、または `--password PASSWORD` (プロセス一覧から見える) |
+  | 環境変数 | `PCAP_PATH_SERVER` | `PCAP_PATH_PASSWORD` |
+  | `.env` | `PCAP_PATH_SERVER=...` | `PCAP_PATH_PASSWORD=...` |
+
+  `.env` は今いるフォルダーのものを読む。別の場所なら `--env-file FILE`。パスワードがどこにも無く、サーバーが求めるときは入力を促す。
+- `--save DIR` は結果のダウンロード、`--open` はブラウザで開く、`--full` は会話ごとの経路も表示する。
+- 独自 CA の証明書なら `--cacert FILE` を付ける。別のマシンへ HTTP のまま送るときは警告を出す。
+- 送信中に Ctrl-C を押すと、送った分をサーバーから消す。解析中なら解析は続き、URL を表示して終わる。
+- 終了コードは、解析が終われば 0 (問題が見つかったかどうかは関係ない)。
+- リバースプロキシを置くなら、大きなアップロードを許可する。nginx は `client_max_body_size 500m;` (既定は 1 MB)。
+
 **ソース:** `pcappath/src/` を編集して `python3 pcappath/build.py` で組み立てる。`python3 pcappath/tests/run_tests.py` でテスト。
 
 **実データの作り直し:** `pcap-evidence/linux-lab/` は `pcappath/tests/linux-lab.sh` で採った。Docker の netshoot コンテナ 1 つの中に

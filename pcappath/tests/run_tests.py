@@ -4,6 +4,7 @@ import base64
 import contextlib
 import gzip
 import http.client
+import http.server
 import importlib.util
 import io
 import json
@@ -757,6 +758,85 @@ s = Srv("--password-file", os.path.join(TMP, "pw"))
 try:
     au = lambda x: {"Authorization": "Basic " + base64.b64encode(x).decode()}
     check("serve: password", [s("GET", "", head=h)[0] for h in ({}, au(b"u:wrong"), {"Authorization": "Basic !"}, au(b"u:s3cret"))] == [401, 401, 401, 200])
+
+    # --- pcap-upload.py
+    def up(*a, server=None, pw="s3cret", cwd=TMP, **more):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("PCAP_PATH_")}
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "pcap-upload.py"), *(["--server", server or "127.0.0.1:%d" % s.port] if server != "" else []), *a], cwd=cwd, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=dict(env, PYTHONIOENCODING="utf-8", **dict(more, **({"PCAP_PATH_PASSWORD": pw} if pw else {}))))
+        return r.returncode, r.stdout.decode(), r.stderr.decode()
+
+    ud = os.path.join(TMP, "up")
+    for d_, b in (("one", raw[0]), ("two", raw[1])):
+        os.makedirs(os.path.join(ud, d_))
+        with open(os.path.join(ud, d_, "same.pcap"), "wb") as f:
+            f.write(b)
+    ua, ub, us = os.path.join(ud, "one", "same.pcap"), os.path.join(ud, "two", "same.pcap"), os.path.join(TMP, "saved")
+    http_get = lambda link: s("GET", link.split("/", 3)[3], head=au(b"u:s3cret"))
+    rc, o_, e_ = up("client:eth0=" + ua, "fw1:out=" + ub, "--name", "10.0.0.1=my-pc", "--title", "Case 1", "--extract", "--save", us)
+    link = re.search(r"Open the diagram +(\S+)", o_)
+    code, page = http_get(link.group(1)) if link else (0, "")
+    d = json.loads(re.search(r'id="data">(.*?)</script>', page, re.S).group(1)) if code == 200 else {}
+    check("upload: result, link and labels", rc == 0 and "2 packets disappear" in o_ and "Conversations" not in o_ and [p["label"] for p in d["points"]] == ["client eth0", "fw1 out"]
+          and any(x["name"] == "my-pc" for x in d["devs"]) and d["title"] == "Case 1", (rc, o_, e_))
+    check("upload: saved files", sorted(os.listdir(us)) == ["Case 1-problems.pcapng", "Case 1.html"], os.listdir(us))
+    up(ua, "--title", "Case 1", "--save", us)
+    check("upload: saving never overwrites", "Case 1-2.html" in os.listdir(us), os.listdir(us))
+    rc, o_, e_ = up("-q", ud, "--good", ua)
+    check("upload: quiet prints only the link", rc == 0 and re.match(r"http://127\.0\.0\.1:\d+/r/[\w-]+\n$", o_) and not e_ and http_get(o_.strip())[0] == 200, (rc, o_, e_))
+    d = json.loads(re.search(r'id="data">(.*?)</script>', http_get(o_.strip())[1], re.S).group(1))
+    check("upload: same file name in two directories, and a good run", [p["label"] for p in d["points"]] == ["one", "two"] and "good" in d, d["points"])
+    check("upload: passwords", up(ua, pw="no")[::2] == (1, "error: wrong password\n") and "asks for a password" in up(ua, pw=None)[2] and up(ua, "--password-file", os.path.join(TMP, "pw"), pw=None)[0] == 0)
+    ue = os.path.join(ud, "env")
+    os.mkdir(ue)
+    here = "http://127.0.0.1:%d" % s.port
+    with open(os.path.join(ue, ".env"), "w") as f:
+        f.write("# settings\nOTHER=x\nexport PCAP_PATH_SERVER=%s   # ours\nPCAP_PATH_PASSWORD='s3cret'\n" % here)
+    with open(os.path.join(ue, "bad.env"), "w") as f:
+        f.write('PCAP_PATH_SERVER="http://127.0.0.1:1"\r\nPCAP_PATH_PASSWORD=a#b\r\n')
+    none, bad_env = dict(server="", pw=None), os.path.join(ue, "bad.env")
+    check("upload: no server", "no server given" in up(ua, **none)[2])
+    check("upload: .env in the current directory", up(ua, cwd=ue, **none)[0] == 0, up(ua, cwd=ue, **none))
+    check("upload: --env-file", up(ua, "--env-file", os.path.join(ue, ".env"), **none)[0] == 0 and "127.0.0.1:1/" in up(ua, "--env-file", bad_env, cwd=ue, **none)[2]
+          and "cannot read" in up(ua, "--env-file", "missing", **none)[2])
+    check("upload: the environment comes before .env", "wrong password" in up(ua, server="", pw="no", cwd=ue)[2] and up(ua, "--env-file", bad_env, server="", PCAP_PATH_SERVER=here)[0] == 0)
+    check("upload: options come before both", up(ua, "--password", "s3cret", "--env-file", bad_env, pw="no")[0] == 0 and "wrong password" in up(ua, "--password", "no", cwd=ue)[2])
+    check("upload: password in the address is refused", "do not put the password" in up(ua, server="http://u:s3cret@127.0.0.1:%d" % s.port)[2])
+    with open(os.path.join(ud, "x.txt"), "w") as f:
+        f.write("no capture")
+    check("upload: only captures are sent", "not a pcap" in up(os.path.join(ud, "x.txt"))[2])
+    rc, o_, e_ = up(ua, "--from", "9000")
+    check("upload: a failed analysis is an error", rc == 1 and "no packets in the time range" in e_ and "/r/" not in o_ + e_, (rc, o_, e_))
+
+    class Front(http.server.BaseHTTPRequestHandler):
+        """Something in front of the server: redirects /, and limits the upload size below /small/."""
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            small = self.path.startswith("/small")
+            b = b"const LIMIT=500000000,KEEP=24" if small else b""
+            self.send_response(200 if small else 301)
+            self.send_header("Content-Length", str(len(b)))
+            self.send_header("Location", "https://real.example/")
+            self.end_headers()
+            self.wfile.write(b)
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            b = json.dumps({"id": "abcdefgh"}).encode()
+            self.send_response(200 if self.path.endswith("/job") else 413)
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+
+    fr = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Front)
+    threading.Thread(target=fr.serve_forever, daemon=True).start()
+    at = "http://127.0.0.1:%d" % fr.server_port
+    check("upload: a redirect is reported, not followed", "https://real.example/" in up(ua, server=at)[2])
+    check("upload: size limit of a proxy", "client_max_body_size" in up(ua, server=at + "/small")[2], up(ua, server=at + "/small"))
+    fr.shutdown()
+    fr.server_close()
 finally:
     s.stop()
 

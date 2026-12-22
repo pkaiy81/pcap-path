@@ -1,4 +1,6 @@
 __pycache__/
+# Address and password for pcap-upload.py
+.env
 # Captures and results can hold addresses, names and payload: keep them out of the repository
 *.pcap
 *.pcapng
