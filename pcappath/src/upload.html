@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pcap-path</title>
+<style>
+:root{--bg:#f5f6f8;--panel:#fff;--line:#d9dde3;--text:#1b2330;--mute:#5d6878;--soft:#eef1f5;--fwd:#1d5fd1;--on:#fff;--bad:#c81e3a}
+@media (prefers-color-scheme:dark){:root{--bg:#12161d;--panel:#1a202a;--line:#313b4a;--text:#e5e9f0;--mute:#9ba7b8;--soft:#232b37;--fwd:#6ea3ff;--on:#0d1420;--bad:#ff6b81}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,"Segoe UI",sans-serif}
+main{max-width:860px;margin:0 auto;padding:28px 16px 60px;display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+h1{font-size:20px;margin:0}h2{font-size:14px;margin:0 0 6px}p{margin:0;color:var(--mute)}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:5px 9px;width:100%;min-width:0}
+button{cursor:pointer;width:auto}button:hover{background:var(--soft)}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--fwd);outline-offset:1px}
+#drop{display:block;border:2px dashed var(--line);border-radius:8px;background:var(--panel);padding:30px 16px;text-align:center;cursor:pointer}
+#drop.over,#drop:focus-within{border-color:var(--fwd);background:var(--soft)}
+#pick{position:absolute;opacity:0;width:1px;height:1px}
+table{width:100%;border-collapse:collapse}th{text-align:left;font-size:12px;color:var(--mute);font-weight:600}th,td{padding:4px 8px 4px 0}
+td.f{overflow-wrap:anywhere}td.s{white-space:nowrap;color:var(--mute)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media (max-width:600px){.grid{grid-template-columns:1fr}}
+label.l{display:block;font-size:12px;color:var(--mute)}label.l>*{color:var(--text);font-size:14px}
+label.c{display:flex;gap:6px;align-items:center}label.c input{width:auto;flex:none}
+textarea{height:76px;resize:vertical}
+#go{background:var(--fwd);color:var(--on);border-color:var(--fwd);padding:8px 26px;font-weight:600}
+progress{width:100%;height:8px}
+#msg.bad{color:var(--bad)}
+pre{overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px;font-size:12px;max-height:420px;margin:0}
+.old{display:flex;gap:10px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}.old span{flex:1;overflow-wrap:anywhere}
+a{color:var(--fwd)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <div><h1>Packet path</h1><p>Draws the network path of captured traffic and replays the packets on it. Files captured at several points at the same time are overlaid.</p></div>
+  <label id="drop"><b>Drop capture files here, or click to choose</b><br>pcap / pcapng, also .gz. Up to <span id="lim"></span> MB in total<input type="file" id="pick" multiple></label>
+  <section id="files" hidden>
+    <h2>Capture points</h2>
+    <table><thead><tr><th>File</th><th>Size</th><th>Host</th><th>Point</th><th>Run</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+    <p>Give files captured on the same machine the same host name. Left empty, both are taken from the file name. To see what changed, also add captures from when it worked and mark them as the good run.</p>
+    <h2 style="margin-top:16px">Time range</h2>
+    <p id="span" role="status"></p>
+    <div class="grid" style="margin:6px 0">
+      <label class="l">From (empty: the start)<input id="from" placeholder="14:05:30, or 90 for 90 s after the start" autocomplete="off"></label>
+      <label class="l">To (empty: the end)<input id="to" placeholder="14:10" autocomplete="off"></label>
+    </div>
+    <p>If you know when the problem happened, a few minutes around it make the analysis faster, and possible at all for very large captures. Add the date (2026-01-31 14:05) when the capture spans several days. The good run is always used whole.</p>
+  </section>
+  <details><summary>Options</summary>
+    <div class="grid" style="margin-top:10px">
+      <label class="l">Only these IPs, before or after NAT<input id="ip" placeholder="10.20.0.11, 10.0.0.5"></label>
+      <label class="l">Only these ports<input id="port" placeholder="80, 443"></label>
+      <label class="l">Names, one per line (remembered in this browser)<textarea id="names" placeholder="10.30.0.21 client&#10;00:50:56:00:00:01 vna1"></textarea></label>
+      <div><label class="l">Title<input id="title" maxlength="120"></label><br><label class="c"><input type="checkbox" id="clock" checked>Correct clock skew between hosts</label>
+      <label class="c"><input type="checkbox" id="extract">Also make a pcapng of the problems, with comments for Wireshark (holds payload data, kept on the server as long as the result)</label>
+      <label class="c" style="padding-left:20px">Seconds kept before and after each problem<input id="around" type="number" min="0" max="3600" step="any" value="2" style="width:80px"></label>
+      <label class="c"><input type="checkbox" id="anon">Anonymize addresses and names, for passing the result on</label><br>
+      <label class="l">Most packets to put in the page (all are analyzed; more make it heavier)<input id="maxp" type="number" min="100" max="500000" step="100" value="40000"></label></div>
+    </div>
+  </details>
+  <div><button id="go" disabled>Analyze</button></div>
+  <section id="work" hidden><p id="msg" role="status"></p><progress id="bar" max="1" value="0"></progress></section>
+  <section id="res" hidden><h2>Result</h2><p><a id="open" target="_blank" rel="noopener">Open the diagram</a> &nbsp; <a id="save">Download as one HTML file</a> &nbsp; <a id="cut">Problem packets (pcapng)</a><a id="key">Key to the anonymized names (keep it to yourself)</a></p><br><pre id="text"></pre></section>
+  <section id="hist" hidden><h2>Earlier results from this browser</h2><div id="olds"></div></section>
+  <p>Captures are deleted as soon as they have been analyzed, apart from the pcapng of the problems if you ask for it. Results are deleted after <span id="keep"></span> hours, or when the server restarts. Anyone who has the link to a result can open it. A result holds IP and MAC addresses, HTTP paths, DNS and TLS server names, and packet comments, but no payload data. Anonymized results replace addresses and names, and leave out URLs and comments; times, ports, VLANs and VNIs stay.</p>
+</main>
+<script>
+"use strict";
+const LIMIT=@@LIMIT@@,KEEP=@@KEEP@@,$=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const size=n=>n<1e6?Math.max(1,Math.round(n/1e3))+" KB":(n/1e6).toFixed(1)+" MB";
+let list=[],busy=false;
+$("lim").textContent=LIMIT/1e6;$("keep").textContent=KEEP;
+function draw(){
+  $("files").hidden=!list.length;$("go").disabled=busy||!list.length;
+  $("rows").innerHTML=list.map((x,i)=>`<tr><td class="f">${esc(x.file.name)}</td><td class="s">${size(x.file.size)}</td><td><input data-i="${i}" data-k="host" value="${esc(x.host)}" placeholder="esx1" aria-label="Host of ${esc(x.file.name)}"></td><td><input data-i="${i}" data-k="point" value="${esc(x.point)}" placeholder="vmnic1" aria-label="Point of ${esc(x.file.name)}"></td><td><select data-i="${i}" data-k="good" aria-label="Run of ${esc(x.file.name)}"><option value="">Problem</option><option value="1"${x.good?" selected":""}>Good</option></select></td><td><button data-x="${i}" aria-label="Remove ${esc(x.file.name)}">Remove</button></td></tr>`).join("")
+}
+function add(fs){if(busy)return;for(const f of fs){const x={file:f,host:"",point:"",good:""};list.push(x);times(f).then(r=>x.span=r,()=>x.span=null).then(span)}draw();span();say("")}
+/* first and last packet time of a capture, read in the browser: only the headers matter, nothing is sent */
+async function times(file){
+  let W=null,base=0,lo=Infinity,hi=-Infinity;
+  const has=(p,n)=>W&&p>=base&&p+n<=base+W.byteLength;
+  const need=async(p,n)=>{W=new DataView(await file.slice(p,p+Math.max(1<<22,n)).arrayBuffer());base=p;return has(p,n)};
+  const u32=(p,le)=>W.getUint32(p-base,le),u16=(p,le)=>W.getUint16(p-base,le),seen=t=>{if(t>0){if(t<lo)lo=t;if(t>hi)hi=t}};
+  if(!await need(0,24))return null;
+  const m=u32(0,false),kind={0xd4c3b2a1:[true,1e6],0xa1b2c3d4:[false,1e6],0x4d3cb2a1:[true,1e9],0xa1b23c4d:[false,1e9]}[m];
+  if(kind){const[le,div]=kind;for(let p=24;has(p,16)||await need(p,16);p+=16+u32(p+8,le))seen(u32(p,le)+u32(p+4,le)/div)}
+  else if(m===0x0a0d0d0a){let le=true,ifs=[];
+    for(let p=0;has(p,28)||await need(p,28);){
+      const ty=u32(p,le);if(ty===0x0a0d0d0a){le=u32(p+8,true)===0x1a2b3c4d;ifs=[]}
+      const len=u32(p+4,le);if(len<12||len%4)break;
+      if(ty===1){if(!has(p,len)&&!await need(p,len))break;let res=1e6,off=0;
+        for(let q=p+16;q+4<=p+len-4;){const c=u16(q,le),n=u16(q+2,le);if(!c)break;if(c===9&&n){const v=W.getUint8(q+4-base);res=v&128?2**(v&127):10**v}
+          if(c===14&&n>=8)off=Number(W.getBigInt64(q+4-base,le));q+=4+(n+3>>2)*4}
+        ifs.push([res,off])}
+      else if(ty===6||ty===2){const i=ifs[ty===6?u32(p+8,le):u16(p+8,le)]||[1e6,0];seen((u32(p+12,le)*4294967296+u32(p+16,le))/i[0]+i[1])}
+      p+=len}}
+  else return null;
+  return hi<lo?null:[lo,hi]
+}
+let start=null;
+const two=n=>String(n).padStart(2,"0"),day=d=>`${d.getFullYear()}-${two(d.getMonth()+1)}-${two(d.getDate())}`,clock=d=>`${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
+const zone=()=>{const m=-new Date(start===null?Date.now():start*1e3).getTimezoneOffset(),a=Math.abs(m);return(m<0?"-":"+")+two(Math.floor(a/60))+":"+two(a%60)};
+function span(){
+  const w=list.filter(x=>!x.good),r=w.map(x=>x.span);start=null;if(!w.length)return $("span").textContent="";
+  if(r.includes(undefined))return $("span").textContent="Reading the times of the captures";
+  const ok=r.filter(Boolean),z=()=>` Times are in the time zone of this browser (${zone()}).`;
+  if(!ok.length)return $("span").textContent="The times of these files cannot be read here (compressed, or not a capture)."+z();
+  start=Math.min(...ok.map(x=>x[0]));const a=new Date(start*1e3),b=new Date(Math.max(...ok.map(x=>x[1]))*1e3),s=Math.round((b-a)/1e3);
+  $("span").textContent=`Captured ${day(a)} ${clock(a)} to ${day(a)===day(b)?"":day(b)+" "}${clock(b)} (${s<120?s+" s":s<7200?Math.round(s/60)+" min":(s/3600).toFixed(1)+" h"})`+(ok.length<r.length?", without the compressed files.":".")+z()
+}
+const WHEN=/^(\+?\d+(\.\d+)?|(\d{4}-\d\d?-\d\d?[T ]+)?\d{1,2}:\d\d(:\d\d(\.\d{1,9})?)?)$/;
+function say(t,bad){$("work").hidden=!t;$("msg").textContent=t;$("msg").className=bad?"bad":"";$("bar").hidden=!!bad}
+$("rows").oninput=e=>{const d=e.target.dataset;list[d.i][d.k]=e.target.value;if(d.k==="good")span()};
+$("rows").onclick=e=>{const b=e.target.closest("[data-x]");if(b&&!busy){list.splice(+b.dataset.x,1);draw();span()}};
+$("pick").onchange=e=>{add(e.target.files);e.target.value=""};
+document.ondragover=e=>{e.preventDefault();$("drop").classList.add("over")};
+document.ondragleave=e=>{if(!e.relatedTarget)$("drop").classList.remove("over")};
+document.ondrop=e=>{e.preventDefault();$("drop").classList.remove("over");add(e.dataTransfer.files)};
+function call(method,url,body,progress){
+  return new Promise((ok,no)=>{const x=new XMLHttpRequest();x.open(method,url);x.setRequestHeader("X-Pcap-Path","1");
+    if(progress)x.upload.onprogress=e=>progress(e.loaded);
+    x.onload=()=>{let r={};try{r=JSON.parse(x.responseText)}catch(e){}x.status===200?ok(r):no(new Error(r.error||"The server answered "+x.status))};
+    x.onerror=()=>no(new Error("The connection to the server was lost"));x.send(body)})
+}
+$("go").onclick=async()=>{
+  const total=list.reduce((a,x)=>a+x.file.size,0);
+  if(total>LIMIT)return say(`Too large: ${size(total)}. The limit is ${LIMIT/1e6} MB in total.`,true);
+  for(const[k,n]of[["from","From"],["to","To"]])if($(k).value.trim()&&!WHEN.test($(k).value.trim())){$(k).focus();return say(`${n} must be a time such as 14:05 or 2026-01-31 14:05:30, or seconds from the start of the capture.`,true)}
+  busy=true;draw();$("res").hidden=true;let id=null;
+  try{
+    id=(await call("POST","job")).id;const files=[];let sent=0;
+    for(const x of list){
+      say(`Uploading ${x.file.name}`);
+      const r=await call("POST",`job/${id}/file?name=${encodeURIComponent(x.file.name)}`,x.file,n=>{$("bar").value=(sent+n)/(total||1)});
+      sent+=x.file.size;files.push({n:r.n,host:x.host,point:x.point,good:!!x.good})}
+    await call("POST",`job/${id}/run`,JSON.stringify({files,ip:$("ip").value,port:$("port").value,from:$("from").value,to:$("to").value,tz:zone(),around:$("extract").checked?$("around").value:"","max-packets":$("maxp").value,names:$("names").value,title:$("title").value,clock:$("clock").checked,extract:$("extract").checked,anonymize:$("anon").checked}));
+    let s;$("bar").removeAttribute("value");
+    for(let ms=300;;ms=Math.min(2000,ms*1.3)){s=await call("GET","job/"+id);if(s.state==="done"||s.state==="failed")break;
+      say(s.state==="waiting"&&s.ahead?`Waiting: ${s.ahead} ${s.ahead===1?"analysis":"analyses"} ahead of yours`:"Analyzing");await new Promise(r=>setTimeout(r,ms))}
+    if(s.state==="failed"){const t=s.text.replace(/^error: /,"");id&&call("DELETE","job/"+id).catch(()=>{});throw new Error(t)}
+    say("");show(id,s.text,s.extras);remember(id,$("title").value||list.map(x=>x.file.name).join(", "))
+  }catch(e){say(e.message,true)}
+  $("bar").value=0;busy=false;draw()
+};
+function show(id,text,ex){$("cut").hidden=!ex.includes("pcapng");$("cut").href="r/"+id+"?pcapng";$("key").hidden=!ex.includes("key");$("key").href="r/"+id+"?key";$("res").hidden=false;$("open").href="r/"+id;$("save").href="r/"+id+"?download";$("text").textContent=text.trim();$("res").scrollIntoView({block:"nearest"})}
+
+/* links to earlier results are kept only in this browser */
+const load=()=>{try{return JSON.parse(localStorage.getItem("pcap-path")||"[]").filter(x=>Date.now()-x.t<KEEP*36e5)}catch(e){return[]}};
+const store=a=>{try{localStorage.setItem("pcap-path",JSON.stringify(a.slice(0,30)))}catch(e){}olds()};
+const remember=(id,name)=>store([{id,name:name.slice(0,160),t:Date.now()},...load()]);
+function olds(){const a=load();$("hist").hidden=!a.length;$("olds").innerHTML=a.map(x=>`<div class="old"><span><a href="r/${encodeURIComponent(x.id)}" target="_blank" rel="noopener">${esc(x.name)}</a></span><small>${new Date(x.t).toLocaleString()}</small><button data-d="${esc(x.id)}" aria-label="Delete ${esc(x.name)}">Delete</button></div>`).join("")}
+$("olds").onclick=async e=>{const b=e.target.closest("[data-d]");if(!b)return;const id=b.dataset.d;try{await call("DELETE","job/"+id)}catch(x){if(!/already deleted/.test(x.message))return say(x.message,true)}
+  if($("open").href.endsWith(id))$("res").hidden=true;store(load().filter(x=>x.id!==id))};
+/* device names and the anonymize / extract choice */
+try{$("names").value=localStorage.getItem("pcap-path-names")||""}catch(e){}
+$("names").oninput=e=>{try{localStorage.setItem("pcap-path-names",e.target.value)}catch(x){}};
+$("anon").onchange=e=>{$("extract").disabled=e.target.checked;if(e.target.checked)$("extract").checked=false};
+olds();draw();
+</script>
+</body>
+</html>

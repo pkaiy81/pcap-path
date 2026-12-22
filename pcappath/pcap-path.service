@@ -1,0 +1,30 @@
+# Upload page of pcap-path.py as a service.
+#
+#   sudo install -m 755 pcap-path.py /usr/local/bin/pcap-path.py
+#   sudo install -m 600 /dev/stdin /etc/pcap-path.password      # type the password, Enter, Ctrl-D
+#   sudo install -m 644 pcappath/pcap-path.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now pcap-path
+#
+# Traffic is plain HTTP. Put a reverse proxy with TLS in front if the network is not trusted.
+[Unit]
+Description=pcap-path upload page
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/bin/pcap-path.py --serve 0.0.0.0:8080 --password-file ${CREDENTIALS_DIRECTORY}/password
+LoadCredential=password:/etc/pcap-path.password
+Restart=on-failure
+DynamicUser=yes
+# Uploads go to a private directory on disk; /tmp may be in memory
+CacheDirectory=pcap-path
+CacheDirectoryMode=0700
+Environment=TMPDIR=/var/cache/pcap-path
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

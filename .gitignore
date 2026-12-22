@@ -1,0 +1,12 @@
+__pycache__/
+# Captures and results can hold addresses, names and payload: keep them out of the repository
+*.pcap
+*.pcapng
+*.cap
+*.pcap.gz
+*.pcapng.gz
+*.key.txt
+*.html
+!pcappath/src/*.html
+!samples/*.html
+pcap-evidence/

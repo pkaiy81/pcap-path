@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fw inside, server eth0 - pcap-path</title>
+<style>
+:root{--bg:#f5f6f8;--panel:#fff;--line:#d9dde3;--text:#1b2330;--mute:#5d6878;--soft:#eef1f5;--fwd:#1d5fd1;--rev:#b45309;--bad:#c81e3a;--warn:#946200;--ok:#1b7f4d;--hi:#fff2c2;--node:#fff;--relay:#eaf0fb;--dr:#e9f5ef;--wire:#97a2b2;--tun:#7c5cc4;--sel:#e3ecfc}
+@media (prefers-color-scheme:dark){:root{--bg:#12161d;--panel:#1a202a;--line:#313b4a;--text:#e5e9f0;--mute:#9ba7b8;--soft:#232b37;--fwd:#6ea3ff;--rev:#f0a24a;--bad:#ff6b81;--warn:#e2b23c;--ok:#4fc38a;--hi:#4d4218;--node:#222a36;--relay:#22304a;--dr:#1d3a30;--wire:#66738a;--tun:#a58cf0;--sel:#26375a}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:13px/1.5 system-ui,"Segoe UI",sans-serif;display:grid;grid-template-columns:320px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+button,select,input{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:3px 9px}
+button{cursor:pointer}button:hover{background:var(--soft)}
+button:focus-visible,select:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--fwd);outline-offset:1px}
+.mono{font-family:ui-monospace,SFMono-Regular,Consolas,"DejaVu Sans Mono",monospace;font-size:12px}
+header{grid-column:1/-1;display:flex;gap:16px;align-items:baseline;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+header h1{font-size:15px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header span{color:var(--mute);white-space:nowrap}
+aside{border-right:1px solid var(--line);background:var(--panel);overflow:auto;min-height:0}
+aside h2{font-size:12px;margin:0;padding:9px 12px 5px;color:var(--mute);font-weight:600;position:sticky;top:0;background:var(--panel);z-index:1}
+aside .q{padding:0 12px 6px}aside .q input{width:100%}
+.item{display:block;width:100%;text-align:left;border:0;border-left:3px solid transparent;border-radius:0;background:none;padding:6px 12px 7px 10px;border-bottom:1px solid var(--soft)}
+.item.on{background:var(--sel);border-left-color:var(--fwd)}
+.item b{font-weight:600;overflow-wrap:anywhere}.item small{display:block;color:var(--mute);font-size:12px;overflow-wrap:anywhere}
+.sev{display:inline-block;font-size:11px;line-height:16px;padding:0 6px;border-radius:3px;margin-right:6px;border:1px solid currentColor}
+.sev.high{color:var(--bad)}.sev.mid{color:var(--warn)}.sev.low{color:var(--mute)}
+main{display:grid;grid-template-rows:minmax(220px,1.15fr) auto auto minmax(170px,1fr);min-height:0;min-width:0}
+#stage{position:relative;min-height:0;background:var(--panel);overflow:auto}
+#stage svg{display:block}
+#hud{position:sticky;left:0;top:0;padding:7px 14px 0;height:0;z-index:2;pointer-events:none}
+#hud div{display:inline-block;background:var(--panel);padding:0 6px;border-radius:4px}
+#bar{border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--panel);padding:7px 14px;display:grid;gap:5px}
+#bar .row{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+#bar .sp{flex:1}
+#play{min-width:74px;background:var(--fwd);color:#fff;border-color:var(--fwd)}
+@media (prefers-color-scheme:dark){#play{color:#0d1420}}
+#tl{width:100%;height:42px;display:block;cursor:pointer;background:var(--soft);border-radius:4px}
+#low{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);min-height:0}
+.pane{min-height:0;min-width:0;display:flex;flex-direction:column;background:var(--panel)}
+.pane+.pane{border-left:1px solid var(--line)}
+.tools{display:flex;gap:6px;padding:5px 10px;border-bottom:1px solid var(--line);align-items:center}
+.tools button.tab{border-color:transparent;color:var(--mute)}.tools button.tab.on{color:var(--text);border-color:var(--line);background:var(--soft);font-weight:600}
+.tools label{display:flex;gap:4px;align-items:center;white-space:nowrap}
+.tools select{min-width:0;flex:0 1 165px}.tools input[type=search]{min-width:0;flex:1 1 95px}
+#list{flex:1;overflow:auto;position:relative}
+.pk{position:absolute;left:0;right:0;height:23px;line-height:23px;display:grid;grid-template-columns:90px 14px minmax(0,1.6fr) minmax(110px,1fr) auto;gap:7px;padding:0 10px;white-space:nowrap;cursor:pointer;border-bottom:1px solid var(--soft)}
+.pk>*{overflow:hidden;text-overflow:ellipsis}
+.pk:hover{background:var(--soft)}.pk.on{background:var(--sel)}
+.f{color:var(--fwd)}.r{color:var(--rev)}
+.tag{font-size:11px;line-height:15px;border:1px solid currentColor;border-radius:3px;padding:0 4px;margin-left:3px;color:var(--mute)}.tag.bad{color:var(--bad)}.tag.warn{color:var(--warn)}
+#side{flex:1;overflow:auto;padding:8px 12px}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:3px 7px;border-bottom:1px solid var(--soft);vertical-align:top;white-space:nowrap}
+th{color:var(--mute);font-weight:600;font-size:12px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+td.w{white-space:normal}
+tr.dev td{background:var(--soft);white-space:normal;font-weight:600}
+tr.dev small{font-weight:400;color:var(--text)}
+tr.now td{background:var(--sel)}
+.chg{background:var(--hi);border-radius:3px;padding:0 3px}
+.cm{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--hi);border-radius:3px;padding:1px 6px;margin:2px 0;display:block;width:fit-content}.cm.pk0{background:none;color:var(--mute);padding:0;font-size:11.5px}
+tr.cmr td{white-space:normal;padding-top:0}
+.note{color:var(--mute);margin:4px 0 10px}
+svg text{fill:var(--text);font-family:inherit}
+.wire{fill:none;stroke:var(--wire);stroke-width:2}.wire.gap{stroke-dasharray:3 6}.wire.tun{stroke:var(--tun);stroke-width:7;opacity:.28}
+.nd rect{stroke:var(--wire);stroke-width:1.3;fill:var(--node)}.nd.relay rect{fill:var(--relay)}.nd.dr rect{fill:var(--dr)}.nd.far rect,.nd.hidden rect{stroke-dasharray:4 4}
+.nd.hot rect{stroke:var(--fwd);stroke-width:2.6}
+.nd .t1{font-size:12.5px;font-weight:600}.nd .t2{font-size:11px;fill:var(--mute)}
+.pt circle{fill:var(--panel);stroke:var(--text);stroke-width:1.4}.pt text{font-size:10.5px;font-weight:600;text-anchor:middle}
+.pt.hot circle{fill:var(--fwd);stroke:var(--fwd)}.pt.hot text{fill:var(--panel)}.pt.dim{opacity:.45}
+.pt.past circle{stroke:var(--fwd);stroke-width:2.4}.pt.past.rev circle{stroke:var(--rev)}
+.trail{fill:none;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;opacity:.6;pointer-events:none}
+#legend{display:flex;flex-wrap:wrap;gap:3px 14px;align-items:center;padding:5px 14px;background:var(--panel);max-height:74px;overflow:auto;font-size:12px}
+#legend b{font-weight:600;color:var(--mute)}#legend span{white-space:nowrap;border-radius:9px;padding:0 5px 0 0}#legend span.hot{background:var(--sel)}
+.no{display:inline-block;min-width:17px;height:17px;line-height:15px;padding:0 3px;border:1px solid currentColor;border-radius:9px;font-size:10.5px;font-weight:600;font-style:normal;text-align:center;margin-right:4px}
+.vni{font-size:11px;fill:var(--tun)}
+.nat{font-size:11.5px;font-weight:600}
+</style>
+</head>
+<body>
+<header><h1 id="h1"></h1><span id="h2"></span></header>
+<aside>
+  <h2 id="fh"></h2><div id="finds"></div>
+  <h2 id="ch" hidden></h2><div id="comments"></div>
+  <h2 id="gh"></h2><div class="q"><input type="search" id="gq" placeholder="Filter by IP, port or protocol" aria-label="Filter conversations"></div><div id="groups"></div>
+</aside>
+<main>
+  <div id="stage"><div id="hud"><div id="hudt"></div></div><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+  <div id="legend"></div>
+  <div id="bar">
+    <div class="row">
+      <button id="prev" title="Previous packet (←)">◀ Prev</button><button id="play" title="Play / pause (Space)">▶ Play</button><button id="next" title="Next packet (→)">Next ▶</button>
+      <select id="mode" aria-label="Replay mode"><option value="step">One at a time</option><option value="real">Real timing</option></select>
+      <select id="speed" aria-label="Speed"><option value="0.1">0.1×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="5">5×</option><option value="20">20×</option></select>
+      <button id="nextbad">Next problem</button>
+      <span class="sp"></span><span id="clock" class="mono"></span>
+    </div>
+    <canvas id="tl" role="img" aria-label="Timeline. Click to jump to that time"></canvas>
+  </div>
+  <div id="low">
+    <section class="pane"><div class="tools"><select id="conv" aria-label="Connection"></select><label><input type="checkbox" id="bad">Problems</label><input type="search" id="pq" placeholder="Filter" aria-label="Filter packets"><span id="cnt" class="note" style="margin:0;white-space:nowrap"></span></div><div id="list" tabindex="0"></div></section>
+    <section class="pane"><div class="tools"><button class="tab on" data-t="hops">Path taken</button><button class="tab" data-t="segs">Segment times</button><button class="tab" data-t="pts">Capture points</button></div><div id="side"></div></section>
+  </div>
+</main>
+<script type="application/json" id="data">{"title":"fw inside, server eth0","version":"1.2","base":1000200.0,"span":7801100.0,"tshark":true,"tz":0.0,"points":[{"label":"fw inside","host":"fw","file":"in.pcap","n":75,"off":0.0,"clock":"reference","t0":0.0,"t1":7801100.0,"cut":0,"about":[]},{"label":"server eth0","host":"server","file":"out.pcap","n":72,"off":500.0,"clock":"estimated from both directions","t0":300.0,"t1":7800800.0,"cut":0,"about":[]}],"devs":[{"name":"10.0.0.1","kind":"mac","ips":["10.0.0.1"],"macs":["00:00:00:00:00:01"],"host":"","relay":0},{"name":"hop 20.0.0.1","kind":"mac","ips":["20.0.0.1"],"macs":["00:00:00:00:01:01","00:00:00:00:01:02"],"host":"","relay":75},{"name":"20.0.0.9","kind":"mac","ips":["20.0.0.9"],"macs":["00:00:00:00:00:02"],"host":"","relay":0}],"groups":[{"title":"10.0.0.1 → 20.0.0.9","proto":"ICMP","n":76,"from":0,"to":76,"graph":{"nodes":[[0,0,0],[1,1,0],[2,2,0]],"links":[[0,1,[[0,0.5]],[40,35],[],false],[1,2,[[1,0.5]],[40,36],[],false]]},"convs":[["10.0.0.1:7 → 20.0.0.9",0]],"segs":[[0,0,[0,0,1],[1,1,2],36,300000,300000,300000,false],[0,1,[1,2,1],[0,1,0],35,300000,300000,300000,false]],"hist":[[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,0,1],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,0,1],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,0,1],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,0,1],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,0,0],[0,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,1],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,0,0],[0,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[1,1,0]],"nat":[[1,0,"source","10.0.0.1","20.0.0.1",36],[1,1,"destination","20.0.0.1","10.0.0.1",35]]}],"strs":["00:00:00:00:00:01","00:00:00:00:01:01","10.0.0.1","20.0.0.9","00:00:00:00:01:02","00:00:00:00:00:02","20.0.0.1","echo request  seq 1","ICMP  Echo (ping) request  id=0x0007, seq=1/256, ttl=64","Bad checksum [should be 0xf7ed]","echo reply  seq 1","ICMP  Echo (ping) reply    id=0x0384, seq=1/256, ttl=64","Bad checksum [should be 0xfc70]","echo request  seq 2","ICMP  Echo (ping) request  id=0x0007, seq=2/512, ttl=64","Bad checksum [should be 0xf7e2]","echo reply  seq 2","ICMP  Echo (ping) reply    id=0x0384, seq=2/512, ttl=64","Bad checksum [should be 0xfc65]","echo request  seq 3","ICMP  Echo (ping) request  id=0x0007, seq=3/768, ttl=64","Bad checksum [should be 0xf7d7]","echo reply  seq 3","ICMP  Echo (ping) reply    id=0x0384, seq=3/768, ttl=64","Bad checksum [should be 0xfc5a]","echo request  seq 4","ICMP  Echo (ping) request  id=0x0007, seq=4/1024, ttl=64","Bad checksum [should be 0xf7cc]","echo reply  seq 4","ICMP  Echo (ping) reply    id=0x0384, seq=4/1024, ttl=64","Bad checksum [should be 0xfc4f]","echo request  seq 5","ICMP  Echo (ping) request  id=0x0007, seq=5/1280, ttl=64","Bad checksum [should be 0xf7c1]","echo reply  seq 5","ICMP  Echo (ping) reply    id=0x0384, seq=5/1280, ttl=64","Bad checksum [should be 0xfc44]","echo request  seq 6","ICMP  Echo (ping) request  id=0x0007, seq=6/1536, ttl=64","Bad checksum [should be 0xf7b6]","echo reply  seq 6","ICMP  Echo (ping) reply    id=0x0384, seq=6/1536, ttl=64","Bad checksum [should be 0xfc39]","echo request  seq 7","ICMP  Echo (ping) request  id=0x0007, seq=7/1792, ttl=64","Bad checksum [should be 0xf7ab]","echo reply  seq 7","ICMP  Echo (ping) reply    id=0x0384, seq=7/1792, ttl=64","Bad checksum [should be 0xfc2e]","echo request  seq 8","ICMP  Echo (ping) request  id=0x0007, seq=8/2048, ttl=64","Bad checksum [should be 0xf7a0]","echo reply  seq 8","ICMP  Echo (ping) reply    id=0x0384, seq=8/2048, ttl=64","Bad checksum [should be 0xfc23]","echo request  seq 9","ICMP  Echo (ping) request  id=0x0007, seq=9/2304, ttl=64","Bad checksum [should be 0xf795]","echo reply  seq 9","ICMP  Echo (ping) reply    id=0x0384, seq=9/2304, ttl=64","Bad checksum [should be 0xfc18]","echo request  seq 10","ICMP  Echo (ping) request  id=0x0007, seq=10/2560, ttl=64","Bad checksum [should be 0xf78a]","echo request  seq 11","ICMP  Echo (ping) request  id=0x0007, seq=11/2816, ttl=64","Bad checksum [should be 0xf77f]","echo request  seq 12","ICMP  Echo (ping) request  id=0x0007, seq=12/3072, ttl=64","Bad checksum [should be 0xf774]","echo request  seq 13","ICMP  Echo (ping) request  id=0x0007, seq=13/3328, ttl=64","Bad checksum [should be 0xf769]","echo request  seq 14","ICMP  Echo (ping) request  id=0x0007, seq=14/3584, ttl=64","Bad checksum [should be 0xf75e]","echo reply  seq 14","ICMP  Echo (ping) reply    id=0x0384, seq=14/3584, ttl=64","Bad checksum [should be 0xfbe1]","echo request  seq 15","ICMP  Echo (ping) request  id=0x0007, seq=15/3840, ttl=64","Bad checksum [should be 0xf753]","echo reply  seq 15","ICMP  Echo (ping) reply    id=0x0384, seq=15/3840, ttl=64","Bad checksum [should be 0xfbd6]","echo request  seq 16","ICMP  Echo (ping) request  id=0x0007, seq=16/4096, ttl=64","Bad checksum [should be 0xf748]","echo reply  seq 16","ICMP  Echo (ping) reply    id=0x0384, seq=16/4096, ttl=64","Bad checksum [should be 0xfbcb]","echo request  seq 17","ICMP  Echo (ping) request  id=0x0007, seq=17/4352, ttl=64","Bad checksum [should be 0xf73d]","echo reply  seq 17","ICMP  Echo (ping) reply    id=0x0384, seq=17/4352, ttl=64","Bad checksum [should be 0xfbc0]","echo request  seq 18","ICMP  Echo (ping) request  id=0x0007, seq=18/4608, ttl=64","Bad checksum [should be 0xf732]","echo reply  seq 18","ICMP  Echo (ping) reply    id=0x0384, seq=18/4608, ttl=64","Bad checksum [should be 0xfbb5]","echo request  seq 19","ICMP  Echo (ping) request  id=0x0007, seq=19/4864, ttl=64","Bad checksum [should be 0xf727]","echo reply  seq 19","ICMP  Echo (ping) reply    id=0x0384, seq=19/4864, ttl=64","Bad checksum [should be 0xfbaa]","echo request  seq 20","ICMP  Echo (ping) request  id=0x0007, seq=20/5120, ttl=64","Bad checksum [should be 0xf71c]","echo reply  seq 20","ICMP  Echo (ping) reply    id=0x0384, seq=20/5120, ttl=64","Bad checksum [should be 0xfb9f]","echo request  seq 21","ICMP  Echo (ping) request  id=0x0007, seq=21/5376, ttl=64","Bad checksum [should be 0xf711]","echo reply  seq 21","ICMP  Echo (ping) reply    id=0x0384, seq=21/5376, ttl=64","Bad checksum [should be 0xfb94]","echo request  seq 22","ICMP  Echo (ping) request  id=0x0007, seq=22/5632, ttl=64","Bad checksum [should be 0xf706]","echo reply  seq 22","ICMP  Echo (ping) reply    id=0x0384, seq=22/5632, ttl=64","Bad checksum [should be 0xfb89]","echo request  seq 23","ICMP  Echo (ping) request  id=0x0007, seq=23/5888, ttl=64","Bad checksum [should be 0xf6fb]","echo reply  seq 23","ICMP  Echo (ping) reply    id=0x0384, seq=23/5888, ttl=64","Bad checksum [should be 0xfb7e]","echo request  seq 24","ICMP  Echo (ping) request  id=0x0007, seq=24/6144, ttl=64","Bad checksum [should be 0xf6f0]","echo reply  seq 24","ICMP  Echo (ping) reply    id=0x0384, seq=24/6144, ttl=64","Bad checksum [should be 0xfb73]","echo request  seq 25","ICMP  Echo (ping) request  id=0x0007, seq=25/6400, ttl=64","Bad checksum [should be 0xf6e5]","echo reply  seq 25","ICMP  Echo (ping) reply    id=0x0384, seq=25/6400, ttl=64","Bad checksum [should be 0xfb68]","echo request  seq 26","ICMP  Echo (ping) request  id=0x0007, seq=26/6656, ttl=64","Bad checksum [should be 0xf6da]","echo reply  seq 26","ICMP  Echo (ping) reply    id=0x0384, seq=26/6656, ttl=64","Bad checksum [should be 0xfb5d]","echo request  seq 27","ICMP  Echo (ping) request  id=0x0007, seq=27/6912, ttl=64","Bad checksum [should be 0xf6cf]","echo reply  seq 27","ICMP  Echo (ping) reply    id=0x0384, seq=27/6912, ttl=64","Bad checksum [should be 0xfb52]","echo request  seq 28","ICMP  Echo (ping) request  id=0x0007, seq=28/7168, ttl=64","Bad checksum [should be 0xf6c4]","echo reply  seq 28","ICMP  Echo (ping) reply    id=0x0384, seq=28/7168, ttl=64","Bad checksum [should be 0xfb47]","echo request  seq 29","ICMP  Echo (ping) request  id=0x0007, seq=29/7424, ttl=64","Bad checksum [should be 0xf6b9]","echo reply  seq 29","ICMP  Echo (ping) reply    id=0x0384, seq=29/7424, ttl=64","Bad checksum [should be 0xfb3c]","echo request  seq 30","ICMP  Echo (ping) request  id=0x0007, seq=30/7680, ttl=64","Bad checksum [should be 0xf6ae]","echo reply  seq 30","ICMP  Echo (ping) reply    id=0x0384, seq=30/7680, ttl=64","Bad checksum [should be 0xfb31]","echo request  seq 31","ICMP  Echo (ping) request  id=0x0007, seq=31/7936, ttl=64","Bad checksum [should be 0xf6a3]","echo reply  seq 31","ICMP  Echo (ping) reply    id=0x0384, seq=31/7936, ttl=64","Bad checksum [should be 0xfb26]","echo request  seq 32","ICMP  Echo (ping) request  id=0x0007, seq=32/8192, ttl=64","Bad checksum [should be 0xf698]","echo reply  seq 32","ICMP  Echo (ping) reply    id=0x0384, seq=32/8192, ttl=64","Bad checksum [should be 0xfb1b]","echo request  seq 33","ICMP  Echo (ping) request  id=0x0007, seq=33/8448, ttl=64","Bad checksum [should be 0xf68d]","echo reply  seq 33","ICMP  Echo (ping) reply    id=0x0384, seq=33/8448, ttl=64","Bad checksum [should be 0xfb10]","echo request  seq 34","ICMP  Echo (ping) request  id=0x0007, seq=34/8704, ttl=64","Bad checksum [should be 0xf682]","echo reply  seq 34","ICMP  Echo (ping) reply    id=0x0384, seq=34/8704, ttl=64","Bad checksum [should be 0xfb05]","echo request  seq 35","ICMP  Echo (ping) request  id=0x0007, seq=35/8960, ttl=64","Bad checksum [should be 0xf677]","echo reply  seq 35","ICMP  Echo (ping) reply    id=0x0384, seq=35/8960, ttl=64","Bad checksum [should be 0xfafa]","echo request  seq 36","ICMP  Echo (ping) request  id=0x0007, seq=36/9216, ttl=64","Bad checksum [should be 0xf66c]","echo reply  seq 36","ICMP  Echo (ping) reply    id=0x0384, seq=36/9216, ttl=64","Bad checksum [should be 0xfaef]","echo request  seq 37","ICMP  Echo (ping) request  id=0x0007, seq=37/9472, ttl=64","Bad checksum [should be 0xf661]","echo reply  seq 37","ICMP  Echo (ping) reply    id=0x0384, seq=37/9472, ttl=64","Bad checksum [should be 0xfae4]","echo request  seq 38","ICMP  Echo (ping) request  id=0x0007, seq=38/9728, ttl=64","Bad checksum [should be 0xf656]","echo reply  seq 38","ICMP  Echo (ping) reply    id=0x0384, seq=38/9728, ttl=64","Bad checksum [should be 0xfad9]","echo request  seq 39","ICMP  Echo (ping) request  id=0x0007, seq=39/9984, ttl=64","Bad checksum [should be 0xf64b]","echo reply  seq 39","ICMP  Echo (ping) reply    id=0x0384, seq=39/9984, ttl=64","Bad checksum [should be 0xface]","echo request  seq 40","ICMP  Echo (ping) request  id=0x0007, seq=40/10240, ttl=64","Bad checksum [should be 0xf640]","echo reply  seq 40","ICMP  Echo (ping) reply    id=0x0384, seq=40/10240, ttl=64","Bad checksum [should be 0xfac3]"],"paths":[[0,-1,1,-2,2],[2,-1,1,-2,0],[0,-1,1,null,2],[2,-1,1]],"js":[[0,0,0.0,0,"",-1,7,0,[[0,1,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,1,82,1,[]],[1,1,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,1,82,1,[]]],8,9],[0,1,800.0,0,"",-1,10,1,[[1,2,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,501,82,1,[]],[0,2,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,501,82,1,[]]],11,12],[0,0,200000.0,0,"",-1,13,0,[[0,3,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,2,82,1,[]],[1,3,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,2,82,1,[]]],14,15],[0,1,200800.0,0,"",-1,16,1,[[1,4,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,502,82,1,[]],[0,4,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,502,82,1,[]]],17,18],[0,0,400000.0,0,"",-1,19,0,[[0,5,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,3,82,1,[]],[1,5,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,3,82,1,[]]],20,21],[0,1,400800.0,0,"",-1,22,1,[[1,6,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,503,82,1,[]],[0,6,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,503,82,1,[]]],23,24],[0,0,600000.0,0,"",-1,25,0,[[0,7,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,4,82,1,[]],[1,7,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,4,82,1,[]]],26,27],[0,1,600800.0,0,"",-1,28,1,[[1,8,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,504,82,1,[]],[0,8,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,504,82,1,[]]],29,30],[0,0,800000.0,0,"",-1,31,0,[[0,9,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,5,82,1,[]],[1,9,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,5,82,1,[]]],32,33],[0,1,800800.0,0,"",-1,34,1,[[1,10,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,505,82,1,[]],[0,10,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,505,82,1,[]]],35,36],[0,0,1000000.0,0,"",-1,37,0,[[0,11,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,6,82,1,[]],[1,11,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,6,82,1,[]]],38,39],[0,1,1000800.0,0,"",-1,40,1,[[1,12,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,506,82,1,[]],[0,12,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,506,82,1,[]]],41,42],[0,0,1200000.0,0,"",-1,43,0,[[0,13,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,7,82,1,[]],[1,13,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,7,82,1,[]]],44,45],[0,1,1200800.0,0,"",-1,46,1,[[1,14,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,507,82,1,[]],[0,14,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,507,82,1,[]]],47,48],[0,0,1400000.0,0,"",-1,49,0,[[0,15,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,8,82,1,[]],[1,15,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,8,82,1,[]]],50,51],[0,1,1400800.0,0,"",-1,52,1,[[1,16,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,508,82,1,[]],[0,16,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,508,82,1,[]]],53,54],[0,0,1600000.0,0,"",-1,55,0,[[0,17,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,9,82,1,[]],[1,17,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,9,82,1,[]]],56,57],[0,1,1600800.0,0,"",-1,58,1,[[1,18,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,509,82,1,[]],[0,18,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,509,82,1,[]]],59,60],[0,0,1800000.0,0,"lost noans",1,61,2,[[0,19,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,10,82,1,[]]],62,63],[0,0,2000000.0,0,"lost noans",1,64,2,[[0,20,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,11,82,1,[]]],65,66],[0,0,2200000.0,0,"lost noans",1,67,2,[[0,21,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,12,82,1,[]]],68,69],[0,0,2400000.0,0,"lost noans",1,70,2,[[0,22,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,13,82,1,[]]],71,72],[0,0,2600000.0,0,"",-1,73,0,[[0,23,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,14,82,1,[]],[1,19,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,14,82,1,[]]],74,75],[0,1,2600800.0,0,"",-1,76,1,[[1,20,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,514,82,1,[]],[0,24,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,514,82,1,[]]],77,78],[0,0,2800000.0,0,"",-1,79,0,[[0,25,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,15,82,1,[]],[1,21,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,15,82,1,[]]],80,81],[0,1,2800800.0,0,"",-1,82,1,[[1,22,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,515,82,1,[]],[0,26,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,515,82,1,[]]],83,84],[0,0,3000000.0,0,"",-1,85,0,[[0,27,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,16,82,1,[]],[1,23,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,16,82,1,[]]],86,87],[0,1,3000800.0,0,"",-1,88,1,[[1,24,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,516,82,1,[]],[0,28,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,516,82,1,[]]],89,90],[0,0,3200000.0,0,"",-1,91,0,[[0,29,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,17,82,1,[]],[1,25,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,17,82,1,[]]],92,93],[0,1,3200800.0,0,"",-1,94,1,[[1,26,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,517,82,1,[]],[0,30,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,517,82,1,[]]],95,96],[0,0,3400000.0,0,"",-1,97,0,[[0,31,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,18,82,1,[]],[1,27,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,18,82,1,[]]],98,99],[0,1,3400800.0,0,"",-1,100,1,[[1,28,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,518,82,1,[]],[0,32,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,518,82,1,[]]],101,102],[0,0,3600000.0,0,"",-1,103,0,[[0,33,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,19,82,1,[]],[1,29,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,19,82,1,[]]],104,105],[0,1,3600800.0,0,"",-1,106,1,[[1,30,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,519,82,1,[]],[0,34,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,519,82,1,[]]],107,108],[0,0,3800000.0,0,"",-1,109,0,[[0,35,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,20,82,1,[]],[1,31,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,20,82,1,[]]],110,111],[0,1,3800800.0,0,"",-1,112,1,[[1,32,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,520,82,1,[]],[0,36,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,520,82,1,[]]],113,114],[0,0,4000000.0,0,"",-1,115,0,[[0,37,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,21,82,1,[]],[1,33,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,21,82,1,[]]],116,117],[0,1,4000800.0,0,"",-1,118,1,[[1,34,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,521,82,1,[]],[0,38,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,521,82,1,[]]],119,120],[0,0,4200000.0,0,"",-1,121,0,[[0,39,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,22,82,1,[]],[1,35,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,22,82,1,[]]],122,123],[0,1,4200800.0,0,"",-1,124,1,[[1,36,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,522,82,1,[]],[0,40,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,522,82,1,[]]],125,126],[0,0,4400000.0,0,"",-1,127,0,[[0,41,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,23,82,1,[]],[1,37,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,23,82,1,[]]],128,129],[0,1,4400800.0,0,"",-1,130,1,[[1,38,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,523,82,1,[]],[0,42,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,523,82,1,[]]],131,132],[0,0,4600000.0,0,"",-1,133,0,[[0,43,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,24,82,1,[]],[1,39,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,24,82,1,[]]],134,135],[0,1,4600800.0,0,"",-1,136,1,[[1,40,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,524,82,1,[]],[0,44,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,524,82,1,[]]],137,138],[0,0,4800000.0,0,"",-1,139,0,[[0,45,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,25,82,1,[]],[1,41,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,25,82,1,[]]],140,141],[0,1,4800800.0,0,"lost",0,142,3,[[1,42,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,525,82,1,[]]],143,144],[0,0,5000000.0,0,"",-1,145,0,[[0,46,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,26,82,1,[]],[1,43,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,26,82,1,[]]],146,147],[0,1,5000800.0,0,"",-1,148,1,[[1,44,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,526,82,1,[]],[0,47,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,526,82,1,[]]],149,150],[0,0,5200000.0,0,"",-1,151,0,[[0,48,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,27,82,1,[]],[1,45,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,27,82,1,[]]],152,153],[0,1,5200800.0,0,"",-1,154,1,[[1,46,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,527,82,1,[]],[0,49,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,527,82,1,[]]],155,156],[0,0,5400000.0,0,"",-1,157,0,[[0,50,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,28,82,1,[]],[1,47,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,28,82,1,[]]],158,159],[0,1,5400800.0,0,"",-1,160,1,[[1,48,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,528,82,1,[]],[0,51,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,528,82,1,[]]],161,162],[0,0,5600000.0,0,"",-1,163,0,[[0,52,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,29,82,1,[]],[1,49,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,29,82,1,[]]],164,165],[0,1,5600800.0,0,"",-1,166,1,[[1,50,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,529,82,1,[]],[0,53,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,529,82,1,[]]],167,168],[0,0,5800000.0,0,"",-1,169,0,[[0,54,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,30,82,1,[]],[1,51,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,30,82,1,[]]],170,171],[0,1,5800800.0,0,"",-1,172,1,[[1,52,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,530,82,1,[]],[0,55,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,530,82,1,[]]],173,174],[0,0,6000000.0,0,"",-1,175,0,[[0,56,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,31,82,1,[]],[1,53,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,31,82,1,[]]],176,177],[0,1,6000800.0,0,"",-1,178,1,[[1,54,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,531,82,1,[]],[0,57,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,531,82,1,[]]],179,180],[0,0,6200000.0,0,"",-1,181,0,[[0,58,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,32,82,1,[]],[1,55,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,32,82,1,[]]],182,183],[0,1,6200800.0,0,"",-1,184,1,[[1,56,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,532,82,1,[]],[0,59,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,532,82,1,[]]],185,186],[0,0,6400000.0,0,"",-1,187,0,[[0,60,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,33,82,1,[]],[1,57,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,33,82,1,[]]],188,189],[0,1,6400800.0,0,"",-1,190,1,[[1,58,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,533,82,1,[]],[0,61,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,533,82,1,[]]],191,192],[0,0,6600000.0,0,"",-1,193,0,[[0,62,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,34,82,1,[]],[1,59,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,34,82,1,[]]],194,195],[0,1,6600800.0,0,"",-1,196,1,[[1,60,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,534,82,1,[]],[0,63,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,534,82,1,[]]],197,198],[0,0,6800000.0,0,"",-1,199,0,[[0,64,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,35,82,1,[]],[1,61,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,35,82,1,[]]],200,201],[0,1,6800800.0,0,"",-1,202,1,[[1,62,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,535,82,1,[]],[0,65,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,535,82,1,[]]],203,204],[0,0,7000000.0,0,"",-1,205,0,[[0,66,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,36,82,1,[]],[1,63,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,36,82,1,[]]],206,207],[0,1,7000800.0,0,"",-1,208,1,[[1,64,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,536,82,1,[]],[0,67,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,536,82,1,[]]],209,210],[0,0,7200000.0,0,"",-1,211,0,[[0,68,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,37,82,1,[]],[1,65,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,37,82,1,[]]],212,213],[0,1,7200800.0,0,"",-1,214,1,[[1,66,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,537,82,1,[]],[0,69,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,537,82,1,[]]],215,216],[0,0,7400000.0,0,"",-1,217,0,[[0,70,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,38,82,1,[]],[1,67,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,38,82,1,[]]],218,219],[0,1,7400800.0,0,"",-1,220,1,[[1,68,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,538,82,1,[]],[0,71,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,538,82,1,[]]],221,222],[0,0,7600000.0,0,"",-1,223,0,[[0,72,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,39,82,1,[]],[1,69,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,39,82,1,[]]],224,225],[0,1,7600800.0,0,"",-1,226,1,[[1,70,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,539,82,1,[]],[0,73,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,539,82,1,[]]],227,228],[0,0,7800000.0,0,"",-1,229,0,[[0,74,0.0,0,1,-1,-1,-1,-1,-1,2,7,3,7,64,40,82,1,[]],[1,71,300.0,4,5,-1,-1,-1,-1,-1,6,900,3,900,63,40,82,1,[]]],230,231],[0,1,7800800.0,0,"",-1,232,1,[[1,72,0.0,5,4,-1,-1,-1,-1,-1,3,900,6,900,64,540,82,1,[]],[0,75,300.0,1,0,-1,-1,-1,-1,-1,3,7,2,7,63,540,82,1,[]]],233,234]],"notes":["The clock of server eth0 is +500.000 ms off the reference. Corrected (estimated from both directions)."],"finds":[{"sev":"high","kind":"loss","title":"4 packets disappear after fw inside","detail":"In the forward direction. 36 other packets the same way did reach server eth0, so either dropped between fw inside and server eth0, or missed by the capture at server eth0.","t":1800000.0,"t2":2400000.0,"g":0,"js":[18,19,20,21]},{"sev":"high","kind":"outage","title":"ICMP echo: 4 in a row unanswered (about 0.8 s)","detail":"Other requests were answered. These were last seen at: fw inside (4).","t":1800000.0,"t2":2600000.0,"g":0,"js":[18,19,20,21]},{"sev":"mid","kind":"loss","title":"1 packet disappears after server eth0","detail":"In the return direction. 35 other packets the same way did reach fw inside, so either dropped between server eth0 and fw inside, or missed by the capture at fw inside.","t":4800800.0,"t2":4800800.0,"g":0,"js":[45]}],"comments":[]}</script>
+<script>
+"use strict";
+const D=JSON.parse(document.getElementById("data").textContent);
+const $=i=>document.getElementById(i),S=i=>i<0?"":D.strs[i];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const SEV={high:"High",mid:"Warning",low:"Info"};
+const TAG={lost:["lost","bad"],noans:["no reply","bad"],err:["error","bad"],rst:["RST","warn"],retx:["retx","warn"],seg:["segment","" ],dup:["",""]};
+const BAD=["lost","noans","err"];
+// Field indexes of a packet
+const J={conv:0,dir:1,t:2,back:3,flags:4,lost:5,sum:6,path:7,obs:8,info:9,exp:10};
+const O={pt:0,no:1,dt:2,smac:3,dmac:4,vlan:5,tun:6,vni:7,osrc:8,odst:9,src:10,sport:11,dst:12,dport:13,ttl:14,ipid:15,len:16,rep:17,note:18};
+let G=null,gi=-1,view=[],cur=-1,tab="hops",playing=false,flights=[],vt=0,last=0,range=null;
+
+function wall(us,frac=3){const d=new Date(D.base+us/1000+D.tz*60000);return d.toISOString().slice(11,19)+"."+String(Math.floor(((D.base*1000+us)%1e6+1e6)%1e6)).padStart(6,"0").slice(0,frac)}
+function dur(us){const a=Math.abs(us);return a<1000?us.toFixed(0)+" µs":a<1e6?(us/1000).toFixed(a<1e4?3:1)+" ms":(us/1e6).toFixed(2)+" s"}
+const cnt=(n,w)=>n+" "+w+(n===1?"":"s"),WAY=["forward","return"],Way=["Forward","Return"];
+const addr=(ip,p)=>S(ip)+(p>=0&&G.proto!=="ARP"&&G.proto!=="ICMP"?":"+p:"");
+const isBad=j=>BAD.some(b=>j[J.flags].includes(b));
+
+/* ---------- left column ---------- */
+function drawFinds(){
+  $("fh").textContent=`Findings (${D.finds.length})`;
+  $("finds").innerHTML=D.finds.map((f,i)=>`<button class="item" data-f="${i}"><span class="sev ${f.sev}">${SEV[f.sev]}</span><b>${esc(f.title)}</b><small>${esc(f.detail)}</small>${f.g>=0?`<small>${esc(D.groups[f.g].proto+" "+D.groups[f.g].title)}${f.t!=null?" / "+wall(f.t):""}</small>`:""}</button>`).join("")||`<p class="note" style="padding:0 12px">No problems found in what was captured.</p>`;
+}
+function drawGroups(){
+  const q=$("gq").value.trim().toLowerCase();let n=0;
+  $("groups").innerHTML=D.groups.map((g,i)=>{
+    if(q&&!(g.proto+" "+g.title+" "+g.nat.flat().join(" ")+" "+g.convs.slice(0,200).map(c=>c[0]).join(" ")).toLowerCase().includes(q))return"";
+    n++;return`<button class="item${i===gi?" on":""}" data-g="${i}"><b>${esc(g.proto)}</b> ${esc(g.title)}<small>${cnt(g.n,"packet")}${g.convs.length>1?` / ${g.convs.length} connections`:""}</small></button>`}).join("");
+  $("gh").textContent=`Conversations (${n===D.groups.length?n:n+" of "+D.groups.length})`;
+}
+
+const autoNote=s=>s.startsWith("CAPPT ");        // metadata line pktcap-uw writes on every packet
+const notes=j=>j[J.obs].flatMap(o=>o[O.note].map(S));
+function drawComments(){
+  if(!D.comments.length)return;$("ch").hidden=false;$("ch").textContent=`Packet comments (${D.comments.length})`;
+  $("comments").innerHTML=D.comments.map((c,i)=>`<button class="item" data-c="${i}"><b>${esc(c[4])}</b><small>${esc(D.points[c[2]].label)} / frame ${c[3]}${c[0]<0?" (not decoded, so not on the diagram)":""}</small></button>`).join("")
+}
+
+/* ---------- path diagram ---------- */
+let geo={};
+function layout(g){
+  const W=Math.max(640,$("stage").offsetWidth),NW=136,NH=44,col={},ns=g.graph.nodes;
+  for(const n of ns)col[n[0]]=n[1];
+  const cols=Math.max(0,...ns.map(n=>n[1]))+1,rows=Math.max(0,...ns.map(n=>n[2]))+1,gap=Array(Math.max(0,cols-1)).fill(64);
+  let span=0;
+  for(const l of g.graph.links){const a=Math.min(col[l[0]],col[l[1]]),d=Math.abs(col[l[0]]-col[l[1]]);if(d===1)gap[a]=Math.max(gap[a],l[2].length*27+26);span=Math.max(span,d)}
+  // Links that skip columns bend downwards, or upwards when devices sit below
+  const up=g.graph.links.some(l=>ns.some(n=>n[1]>Math.min(col[l[0]],col[l[1]])&&n[1]<Math.max(col[l[0]],col[l[1]])&&n[2]>0));
+  const used=gap.reduce((a,b)=>a+b,0)+cols*NW,extra=cols>1?Math.max(0,Math.min(120,(W-60-used)/(cols-1))):0,xs=[NW/2];
+  for(const w of gap)xs.push(xs[xs.length-1]+NW+w+extra);
+  const wide=xs[xs.length-1]+NW/2,x0=Math.max(24,(W-wide)/2),dy=124,foot=(span>1&&!up?60+span*26:40)+10;
+  let top=84+(up?30+span*24:0);const need=top+(rows-1)*dy+NH/2+foot,H=Math.max(need,$("stage").offsetHeight);top+=Math.min(90,(H-need)/2);
+  const pos={};for(const[n,c,q]of ns)pos[n]={x:x0+xs[c],y:top+q*dy,c,r:q};
+  return{W:Math.max(W,wide+48),H,NW,NH,pos,up}
+}
+function curve(a,b,up){           // quadratic Bezier between two devices; bends around skipped columns
+  const d=Math.abs(a.c-b.c);let cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;
+  if(d>1)cy=up?Math.min(a.y,b.y)-2*(30+d*22):Math.max(a.y,b.y)+2*(44+d*24);
+  else if(d===0)cx+=64;
+  return{a,b,cx,cy,q:f=>{const u=1-f;return{x:u*u*a.x+2*u*f*cx+f*f*b.x,y:u*u*a.y+2*u*f*cy+f*f*b.y}}}
+}
+function edgeOut(c,f0,f1,NW,NH){      // find where the curve leaves the box
+  const n=f0<f1?f0:f0,s=f0<f1?.01:-.01;let f=n;
+  const o=c.q(n);for(let i=0;i<100;i++){const p=c.q(f);if(Math.abs(p.x-o.x)>NW/2||Math.abs(p.y-o.y)>NH/2)return f;f+=s}return n
+}
+function short(s,n){return s.length>n?s.slice(0,n-1)+"…":s}
+function drawGraph(){
+  const g=G;
+  const used=[...new Set(g.graph.links.flatMap(l=>l[2].map(p=>p[0])))].sort((a,b)=>a-b);
+  $("legend").innerHTML=used.length?`<b>Capture points</b>`+used.map(p=>`<span data-pt="${p}" title="${esc(D.points[p].file)}"><i class="no">${+p+1}</i>${esc(D.points[p].label)}</span>`).join(""):"";
+  const L=layout(g),svg=$("svg"),out=[];geo={L,links:{},ld:{}};
+  for(const l of g.graph.links){
+    const[a,b,pts,n,tun,gap]=l,c=curve(L.pos[a],L.pos[b],L.up),f0=edgeOut(c,0,1,L.NW,L.NH),f1=edgeOut(c,1,0,L.NW,L.NH);
+    const sorted=pts.slice().sort((p,q)=>p[1]-q[1]),fr={};
+    sorted.forEach((p,i)=>fr[p[0]]=f0+(f1-f0)*(i+1)/(sorted.length+1));
+    geo.links[a+"_"+b]={c,f0,f1,fr};
+    const d=`M${c.a.x} ${c.a.y}Q${c.cx} ${c.cy} ${c.b.x} ${c.b.y}`;
+    if(tun.length)out.push(`<path class="wire tun" d="${d}"/>`);
+    out.push(`<path class="wire${gap&&!pts.length?" gap":""}" d="${d}"><title>Forward ${n[0]} / return ${n[1]} packets${gap&&!pts.length?". This stretch was not captured":""}</title></path>`);
+    if(tun.length){const m=c.q((f0+f1)/2);out.push(`<text class="vni" x="${m.x}" y="${m.y-17}" text-anchor="middle">${esc(tun.map(t=>t[0]+(t[1]!=null?" "+t[1]:"")).join(" / "))}</text>`)}
+  }
+  out.push(`<path id="trail" class="trail"/>`);        // above the lines, below the numbers and boxes
+  for(const l of g.graph.links){const e=geo.links[l[0]+"_"+l[1]];
+    for(const p in e.fr){const q=e.c.q(e.fr[p]),P=D.points[p];out.push(`<g class="pt" data-pt="${p}" data-l="${l[0]}_${l[1]}" transform="translate(${q.x} ${q.y})"><circle r="9.5"/><text y="3.8">${+p+1}</text><title>${esc(P.label)} (${esc(P.file)})</title></g>`)}}
+  for(const[n]of g.graph.nodes){const d=D.devs[n],p=L.pos[n],nm=d.kind==="dr"?"NSX DR":d.name,cls=d.kind==="mac"?(d.relay?"relay":"host"):d.kind;
+    const sub=d.kind==="far"?(d.ips[0]===d.name?"beyond capture":d.ips[0]||""):d.kind==="dr"?d.host:d.ips.filter(x=>x!==d.name)[0]||(d.macs[0]||"");
+    out.push(`<g class="nd ${cls}" data-n="${n}" transform="translate(${p.x-L.NW/2} ${p.y-L.NH/2})"><rect width="${L.NW}" height="${L.NH}" rx="7"/><text class="t1" x="${L.NW/2}" y="${sub?19:27}" text-anchor="middle">${esc(short(nm,nm.match(/[^ -~]/)?12:18))}</text>${sub?`<text class="t2 mono" x="${L.NW/2}" y="35" text-anchor="middle">${esc(short(sub,20))}</text>`:""}<title>${esc([d.name,...d.ips,...d.macs].join("\n"))}</title></g>`)}
+  out.push(`<g id="notes"></g><g id="fl"></g>`);svg.innerHTML=out.join("");
+  const st=$("stage"),sw=st.offsetWidth,k=L.k=Math.max(.66,Math.min(1,sw/L.W));   // shrink to fit, then scroll sideways
+  svg.setAttribute("viewBox",`0 0 ${L.W} ${L.H}`);svg.setAttribute("width",L.W*k);svg.setAttribute("height",L.H*k);
+  st.style.overflowX=L.W*k>sw+1?"auto":"hidden";st.style.overflowY=L.H*k>st.offsetHeight+1?"auto":"hidden"   // no scroll bars unless needed
+}
+
+/* ---------- packet motion ---------- */
+function track(j){                    // list of waypoints [{x,y,link,f,obs,node}]
+  const path=D.paths[j[J.path]],w=[];let prev=null,pend=[];
+  for(const x of path){
+    if(x===null)continue;
+    if(x<0){pend.push(-x-1);continue}
+    if(prev===null||prev===x){ if(prev===null&&pend.length===0)w.push({node:x,...geo.L.pos[x]});pend=[];prev=x;continue}
+    const k=prev<x?prev+"_"+x:x+"_"+prev,e=geo.links[k];
+    if(e){for(const o of pend){const f=e.fr[j[J.obs][o][O.pt]];if(f!==undefined)w.push({link:k,f,obs:o,...e.c.q(f)})}
+      w.push({link:k,f:prev<x?1:0,node:x,...geo.L.pos[x]})}
+    pend=[];prev=x}
+  // a lost packet stops partway along the next link
+  if(j[J.lost]>=0){let i=w.length-1;while(i>0&&w[i].obs===undefined)i--;const a=w[i],b=w[i+1];w.length=i+1;
+    if(b){const e=geo.links[b.link],f=a.link===b.link?a.f+(b.f-a.f)*.45:b.f;w.push({link:b.link,f,...e.c.q(f),dead:true})}else w[i].dead=true}
+  return w
+}
+function between(a,b,u){              // from a to b along the link
+  if(b.link){const e=geo.links[b.link];let fa;if(a.link===b.link&&a.node===undefined)fa=a.f;else{const[s]=b.link.split("_");fa=a.node===+s?0:1}
+    return e.c.q(fa+(b.f-fa)*u)}
+  return{x:a.x+(b.x-a.x)*u,y:a.y+(b.y-a.y)*u}
+}
+function launch(idx,quick){
+  const j=D.js[idx],w=track(j);if(!w.length)return null;
+  const f={idx,j,w,i:0,u:0,quick,obs:0,done:false,el:null};
+  const arp=S(j[J.obs][0][O.src])&&D.groups[gi].proto==="ARP";
+  const el=document.createElementNS("http://www.w3.org/2000/svg","g");const c=`var(--${j[J.dir]?"rev":"fwd"})`;
+  el.innerHTML=`<circle class="ring" r="12" fill="none" stroke="var(--tun)" stroke-width="3" opacity="0"/><circle r="${quick?5:7}" fill="${c}"/>`+(quick?"":`<g class="lb" transform="translate(0 -30)"><rect rx="4" height="19" y="-13" fill="var(--panel)" stroke="${c}"/><text class="mono" y="1" text-anchor="middle" style="font-size:11.5px"></text></g>`);
+  if(!quick){f.trail=[[w[0].x,w[0].y]];$("trail").style.stroke=c}
+  $("fl").appendChild(el);f.el=el;f.arp=arp;label(f);place(f);return f
+}
+function label(f){
+  const o=f.j[J.obs][f.obs];f.el.querySelector(".ring").setAttribute("opacity",S(o[O.tun])?1:0);
+  if(f.quick)return;
+  const t=`${addr(o[O.src],o[O.sport],f.arp)} → ${addr(o[O.dst],o[O.dport],f.arp)}`,x=f.el.querySelector("text"),r=f.el.querySelector("rect");x.textContent=t;
+  const w=t.length*7.1+14;r.setAttribute("width",w);r.setAttribute("x",-w/2);f.lw=w
+}
+function place(f){const a=f.w[f.i],b=f.w[f.i+1],p=b?between(a,b,f.u):a;f.el.setAttribute("transform",`translate(${p.x} ${p.y})`);
+  if(f.trail)$("trail").setAttribute("d","M"+f.trail.map(q=>q.join(" ")).join("L")+(b?bits(a,b,f.u):""));
+  if(!f.quick){const m=(f.lw||0)/2+6,W=geo.L.W,dx=Math.max(m-p.x,Math.min(0,W-m-p.x));f.el.querySelector(".lb").setAttribute("transform",`translate(${dx} -30)`);
+    const s=$("stage"),x=p.x*geo.L.k;if(s.scrollWidth>s.clientWidth+4&&(x<s.scrollLeft+90||x>s.scrollLeft+s.clientWidth-90))s.scrollLeft=x-s.clientWidth/2}}
+function bits(a,b,u){const n=Math.max(1,Math.ceil(16*u));let d="";for(let i=1;i<=n;i++){const q=between(a,b,u*i/n);d+=`L${q.x} ${q.y}`}return d}
+function arrive(f){                   // reached a waypoint
+  const p=f.w[f.i];
+  if(f.trail&&f.i)for(let i=1;i<=16;i++){const q=between(f.w[f.i-1],p,i/16);f.trail.push([q.x,q.y])}
+  if(p.obs!==undefined){const a=f.j[J.obs][f.obs];f.obs=p.obs;label(f);if(!f.quick){hot(".pt",e=>e.dataset.pt==f.j[J.obs][p.obs][O.pt]&&e.dataset.l===p.link,f.j[J.dir]);mark(p.obs);where(f,p.obs);natNote(f,a,f.j[J.obs][p.obs])}}
+  if(p.node!==undefined&&!f.quick){hot(".nd",e=>+e.dataset.n===p.node);$("where").textContent=" / "+(D.devs[p.node].kind==="dr"?"NSX DR ("+D.devs[p.node].host+")":D.devs[p.node].name)}
+  if(p.dead){const x=document.createElementNS("http://www.w3.org/2000/svg","text");x.textContent="✕ not seen beyond here";x.setAttribute("text-anchor","middle");x.setAttribute("y",f.quick?4:42);x.setAttribute("style","fill:var(--bad);font-weight:700;font-size:12.5px");f.el.appendChild(x)}
+}
+function natNote(f,a,b){
+  if(a===b)return;const path=D.paths[f.j[J.path]];let at=null,pr=null;for(const x of path){if(x===null)continue;if(x>=0)pr=x;else if(-x-1===f.obs){at=pr;break}}
+  const c=[];if(a[O.src]!==b[O.src])c.push(`source ${S(a[O.src])} → ${S(b[O.src])}`);if(a[O.dst]!==b[O.dst])c.push(`destination ${S(a[O.dst])} → ${S(b[O.dst])}`);
+  if(!c.length||at===null||f.arp)return;const p=geo.L.pos[at];
+  const k=$("notes").querySelectorAll(`[data-at="${at}"]`).length;
+  $("notes").insertAdjacentHTML("beforeend",c.map((t,i)=>`<text class="nat" data-at="${at}" x="${p.x}" y="${p.y+38+(k+i)*15}" text-anchor="middle" style="fill:var(--${f.j[J.dir]?"rev":"fwd"})">${esc(t)}</text>`).join(""))
+}
+function where(f,i){                 // which capture point the packet is at, and the measured time since the first one
+  const o=f.j[J.obs][i];$("where").innerHTML=` / <i class="no">${o[O.pt]+1}</i>${esc(D.points[o[O.pt]].label)} &nbsp;+${dur(o[O.dt])}`;
+  document.querySelectorAll("#legend [data-pt]").forEach(e=>e.classList.toggle("hot",+e.dataset.pt===o[O.pt]))
+}
+function hot(sel,fn,rev){document.querySelectorAll("#svg "+sel).forEach(e=>{const h=!!fn&&!!fn(e);e.classList.toggle("hot",h);if(!fn)e.classList.remove("past","rev");else if(h&&sel===".pt"){e.classList.add("past");e.classList.toggle("rev",!!rev)}})}
+function clearFlights(){flights=[];if($("fl"))$("fl").innerHTML="";if($("notes"))$("notes").innerHTML="";if($("trail"))$("trail").removeAttribute("d");document.querySelectorAll("#legend .hot").forEach(e=>e.classList.remove("hot"));hot(".pt");hot(".nd")}
+function advance(f,ms){               // move forward by ms
+  let left=ms;                        // hops keep one speed whatever their length
+  while(left>0&&!f.done){if(f.i>=f.w.length-1){f.done=true;break}
+    if(f.hold>0){const h=Math.min(left,f.hold);f.hold-=h;left-=h;continue}
+    const a=f.w[f.i],b=f.w[f.i+1],per=f.quick?Math.max(60,900/f.w.length):Math.max(160,Math.hypot(b.x-a.x,b.y-a.y)*3.2),need=(1-f.u)*per;
+    if(left<need){f.u+=left/per;left=0}else{left-=need;f.u=0;f.i++;arrive(f);f.hold=f.quick?0:f.w[f.i].obs!==undefined?160:90}}
+  place(f)
+}
+function finish(f){while(f.i<f.w.length-1){f.i++;f.u=0;arrive(f)}place(f);f.done=true}
+
+/* ---------- selection and replay ---------- */
+function selectGroup(i,keep){
+  gi=i;G=D.groups[i];playing=false;flights=[];drawGraph();drawGroups();
+  const has=new Set();for(let k=G.from;k<G.to;k++)has.add(D.js[k][J.conv]);
+  $("conv").innerHTML=`<option value="">All connections (${G.convs.length})</option>`+G.convs.map((c,k)=>has.has(k)?`<option value="${k}">${esc((c[1]?"back side ":"")+c[0])}</option>`:"").join("");
+  $("bad").checked=false;$("pq").value="";range=null;refilter();if(!keep)go(typical(),false);paintPlay();drawTl()
+}
+function typical(){                   // first packet on the most common path, not one caught midway at capture start
+  const n={};let best=0;for(const k of view){const p=D.js[k][J.path];n[p]=(n[p]||0)+1;if(D.js[k][J.dir]===0&&n[p]>(n[best]||0))best=p}
+  return Math.max(0,view.findIndex(k=>D.js[k][J.path]===best))
+}
+function refilter(){
+  const c=$("conv").value,b=$("bad").checked,q=$("pq").value.trim().toLowerCase(),now=cur>=0?view[cur]:null;view=[];
+  for(let k=G.from;k<G.to;k++){const j=D.js[k];if(c!==""&&j[J.conv]!=c)continue;if(b&&!j[J.flags].replace(/dup|seg/g,"").trim())continue;
+    if(q&&!(S(j[J.sum])+" "+S(j[J.info])+" "+notes(j).join(" ")+" "+j[J.obs].map(o=>S(o[O.src])+":"+o[O.sport]+" "+S(o[O.dst])+":"+o[O.dport]).join(" ")).toLowerCase().includes(q))continue;view.push(k)}
+  cur=now===null?-1:view.indexOf(now);$("cnt").textContent=cnt(view.length,"packet")+(G.to-G.from<G.n?` (sampled from ${G.n})`:"");drawList()
+}
+function go(i,animate=true){
+  if(!view.length){cur=-1;clearFlights();drawSide();$("hudt").textContent="No matching packets";return}
+  cur=Math.max(0,Math.min(view.length-1,i));clearFlights();hud();if(tab==="hops")drawSide();const f=launch(view[cur]);if(f){flights=[f];arrive(f);if(!animate)finish(f)}
+  vt=D.js[view[cur]][J.t];scrollTo(cur);drawList();drawTl();if(!playing&&animate)kick()
+}
+function hud(){const j=D.js[view[cur]];if(!j)return;$("hudt").innerHTML=`<b class="${j[J.dir]?"r":"f"}">${Way[j[J.dir]]}</b> ${esc(S(j[J.sum]))} ${tags(j)}<span id="where"></span>`}
+function tags(j){const n=notes(j).filter(x=>!autoNote(x));return(n.length?`<span class="tag" title="${esc(n.join("\n"))}">comment</span>`:"")+j[J.flags].split(" ").filter(t=>t&&t!=="dup").map(t=>`<span class="tag ${TAG[t][1]}">${TAG[t][0]}</span>`).join("")}
+function paintPlay(){$("play").textContent=playing?"❚❚ Pause":"▶ Play"}
+function toggle(){playing=!playing;if(playing){if(cur>=view.length-1)go(0);if($("mode").value==="real"){clearFlights();vt=D.js[view[Math.max(cur,0)]][J.t];rp=Math.max(cur,0)}}paintPlay();kick()}
+let rp=0,raf=0;
+function kick(){if(!raf){last=performance.now();raf=requestAnimationFrame(tick)}}
+function tick(now){
+  raf=0;const ms=Math.min(100,now-last),sp=+$("speed").value;last=now;
+  if(playing&&$("mode").value==="real"){
+    vt+=ms*1000*sp;let moved=false;
+    while(rp<view.length&&D.js[view[rp]][J.t]<=vt){if(flights.length<60){const f=launch(view[rp],true);if(f){arrive(f);flights.push(f)}}cur=rp;rp++;moved=true}
+    for(const f of flights)advance(f,ms);
+    flights=flights.filter(f=>{if(f.done){f.age=(f.age||0)+ms;if(f.age>(f.w[f.w.length-1].dead?1600:60)){f.el.remove();return false}}return true});
+    if(moved){scrollTo(cur);drawList();hud();if(tab==="hops")drawSide()}drawTl();
+    if(rp>=view.length&&!flights.length){playing=false;paintPlay()}
+  }else{
+    for(const f of flights)advance(f,ms*sp);
+    if(playing&&(!flights.length||flights[0].done)){pause+=ms*sp;if(pause>(flights[0]&&flights[0].w[flights[0].w.length-1].dead?1300:380)){pause=0;if(cur<view.length-1)go(cur+1);else{playing=false;paintPlay()}}}
+  }
+  if(playing||flights.some(f=>!f.done)){raf=requestAnimationFrame(tick)}
+}
+let pause=0;
+function seek(us){let a=0,b=view.length;while(a<b){const m=(a+b)>>1;D.js[view[m]][J.t]<us?a=m+1:b=m}rp=a;if(playing&&$("mode").value==="real"){vt=us;cur=Math.min(a,view.length-1)}else go(a)}
+
+/* ---------- timeline ---------- */
+function drawTl(){
+  const c=$("tl"),r=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;if(!W)return;c.width=W*r;c.height=H*r;const x=c.getContext("2d");x.scale(r,r);
+  const css=getComputedStyle(document.documentElement),col=n=>css.getPropertyValue(n).trim(),h=G.hist,m=Math.max(1,...h.map(b=>Math.max(b[0],b[1]))),w=W/h.length,mid=H/2;
+  if(range){x.fillStyle=col("--hi");x.fillRect(range[0]/D.span*W-2,0,Math.max(4,(range[1]-range[0])/D.span*W+4),H)}
+  h.forEach((b,i)=>{const s=v=>v?Math.max(2,Math.sqrt(v/m)*(mid-4)):0;x.fillStyle=col("--fwd");x.fillRect(i*w,mid-s(b[0]),Math.max(1,w-.6),s(b[0]));x.fillStyle=col("--rev");x.fillRect(i*w,mid,Math.max(1,w-.6),s(b[1]));if(b[2]){x.fillStyle=col("--bad");x.fillRect(i*w,0,Math.max(2,w),3)}});
+  const t=playing&&$("mode").value==="real"?vt:cur>=0?D.js[view[cur]][J.t]:0;x.fillStyle=col("--text");x.fillRect(t/D.span*W-.75,0,1.5,H);
+  $("clock").textContent=`${wall(t,6)}  (+${(t/1e6).toFixed(3)} s)`
+}
+
+/* ---------- packet list ---------- */
+const RH=23;
+function drawList(){
+  const el=$("list"),top=Math.floor(el.scrollTop/RH),n=Math.ceil(el.clientHeight/RH)+2,out=[`<div style="height:${view.length*RH}px"></div>`];
+  for(let i=Math.max(0,top-1);i<Math.min(view.length,top+n);i++){const j=D.js[view[i]],o=j[J.obs][0],arp=G.proto==="ARP";
+    out.push(`<div class="pk${i===cur?" on":""}" data-i="${i}" style="top:${i*RH}px"><span class="mono">${wall(j[J.t],3)}</span><span class="${j[J.dir]?"r":"f"}" title="${Way[j[J.dir]]}">${j[J.dir]?"←":"→"}</span><span class="mono">${esc(addr(o[O.src],o[O.sport],arp)+" → "+addr(o[O.dst],o[O.dport],arp))}</span><span title="${esc(S(j[J.info])||S(j[J.sum]))}">${esc(S(j[J.sum]))}</span><span>${tags(j)}</span></div>`)}
+  el.innerHTML=out.join("")
+}
+function scrollTo(i){const el=$("list"),y=i*RH;if(y<el.scrollTop||y>el.scrollTop+el.clientHeight-RH*2)el.scrollTop=Math.max(0,y-el.clientHeight/2)}
+
+/* ---------- detail tabs ---------- */
+function drawSide(){const el=$("side");if(tab==="segs")el.innerHTML=segs();else if(tab==="pts")el.innerHTML=pts();else el.innerHTML=cur>=0&&view.length?hops(D.js[view[cur]]):""}
+let meta=false;
+function mark(o){const s=$("side");document.querySelectorAll("#side tr[data-o]").forEach(e=>{const on=+e.dataset.o===o;e.classList.toggle("now",on);
+  if(on){const a=e.getBoundingClientRect(),b=s.getBoundingClientRect();if(a.bottom>b.bottom-4)s.scrollTop+=a.bottom-b.bottom+40;else if(a.top<b.top)s.scrollTop-=b.top-a.top+40}})}
+function hops(j){
+  const obs=j[J.obs],out=[];let prev=null,dev=[];const arp=G.proto==="ARP";
+  out.push(`<div class="note mono" style="white-space:normal">${esc(S(j[J.info])||S(j[J.sum]))}${S(j[J.exp])?`<br>tshark notes: ${esc(S(j[J.exp]))}`:""}</div>`);
+  if(j[J.lost]>=0)out.push(`<div class="note" style="color:var(--bad)">Other packets of this traffic are also seen further on at ${esc(D.points[j[J.lost]].label)}; this one is not.</div>`);
+  out.push(`<table><tr><th>Capture point</th><th class="n">Elapsed</th><th>Source → destination</th><th>MAC</th><th class="n">TTL</th><th>Carried as</th><th class="n">Frame</th></tr>`);
+  const c=(v,ch)=>ch?`<span class="chg">${esc(v)}</span>`:esc(v),tail=m=>S(m).slice(-8);
+  for(const x of D.paths[j[J.path]]){
+    if(x===null){dev.push(null);continue}
+    if(x>=0){dev.push(x);continue}
+    const i=-x-1,o=obs[i],ch=[];
+    if(prev){if(prev[O.src]!==o[O.src])ch.push(`source IP ${S(prev[O.src])} → ${S(o[O.src])}`);if(prev[O.dst]!==o[O.dst])ch.push(`destination IP ${S(prev[O.dst])} → ${S(o[O.dst])}`);
+      if(prev[O.sport]!==o[O.sport])ch.push(`${G.proto==="ICMP"?"id":"source port"} ${prev[O.sport]} → ${o[O.sport]}`);if(G.proto!=="ICMP"&&prev[O.dport]!==o[O.dport])ch.push(`destination port ${prev[O.dport]} → ${o[O.dport]}`);
+      if(prev[O.ttl]!==o[O.ttl])ch.push(`TTL ${prev[O.ttl]} → ${o[O.ttl]}`)}
+    if(dev.length){out.push(`<tr class="dev"><td colspan="7">${dev.map(d=>d===null?"┄":esc(D.devs[d].name)).join(" ")}${ch.length?` <small>${esc(ch.join(", "))}</small>`:""}</td></tr>`);dev=[]}
+    const p=prev||o,T=S(o[O.tun]),via=T?(S(o[O.osrc])?`${T}${o[O.vni]<0?"":" "+o[O.vni]} (${S(o[O.osrc])} → ${S(o[O.odst])})`:`${T} label ${o[O.vni]}`):o[O.vlan]>=0?`VLAN ${o[O.vlan]}`:"plain";
+    out.push(`<tr data-o="${i}"><td><i class="no">${o[O.pt]+1}</i>${esc(D.points[o[O.pt]].label)}${o[O.rep]>1?` <span class="tag" title="seen several times unchanged at this point">×${o[O.rep]}</span>`:""}</td><td class="n">${prev?dur(o[O.dt]-prev[O.dt]):"0"}</td><td class="mono">${c(addr(o[O.src],o[O.sport],arp),p[O.src]!==o[O.src]||p[O.sport]!==o[O.sport])} → ${c(addr(o[O.dst],o[O.dport],arp),p[O.dst]!==o[O.dst]||p[O.dport]!==o[O.dport])}</td><td class="mono" title="${esc(S(o[O.smac])+" → "+S(o[O.dmac]))}">${c(tail(o[O.smac]),p[O.smac]!==o[O.smac])} → ${c(tail(o[O.dmac]),p[O.dmac]!==o[O.dmac])}</td><td class="n">${o[O.ttl]<0?"":c(o[O.ttl],p[O.ttl]!==o[O.ttl])}</td><td>${c(via,S(p[O.tun])!==S(o[O.tun])||p[O.vni]!==o[O.vni])}</td><td class="n">${o[O.no]}</td></tr>`);
+    const nt=o[O.note].map(S).filter(x=>meta||!autoNote(x));if(nt.length)out.push(`<tr class="cmr"><td colspan="7">${nt.map(x=>`<span class="cm${autoNote(x)?" pk0 mono":""}">${esc(x)}</span>`).join("")}</td></tr>`);prev=o}
+  if(dev.length)out.push(`<tr class="dev"><td colspan="7">${j[J.lost]>=0?"✕ not seen any more":dev.map(d=>d===null?"┄":esc(D.devs[d].name)).join(" ")}</td></tr>`);
+  const m=notes(j).some(autoNote)?`<p class="note"><label><input type="checkbox" id="meta"${meta?" checked":""}> Show pktcap-uw metadata (CAPPT)</label></p>`:"";
+  return out.join("")+`</table>${m}<p class="note">The circled numbers are capture points, the places where packets were recorded. The replay is slowed down; Elapsed is the measured time since the previous capture point; a negative value is leftover clock error between points. Frame is the frame number in the original file. ┄ marks a stretch that was not captured.${j[J.flags].includes("dup")?" Copies of this packet also reached distributed routers on other hosts; only the main path is shown.":""}</p>`
+}
+function segs(){
+  if(!G.segs.length)return`<p class="note">Capture at two or more points to see the time taken between them.</p>`;const dv=n=>n==null?"":D.devs[n].name;
+  return`<table><tr><th>Direction</th><th>Segment</th><th class="n">Packets</th><th class="n">Median</th><th class="n">95%</th><th class="n">Max</th></tr>`+G.segs.map(([b,d,s,u,n,m,p,x,same])=>{const us=v=>(same?"":"~")+dur(v/1000);const through=s[2]!==u[2]||s[1]!==u[1];
+    return`<tr><td class="${d?"r":"f"}">${Way[d]}${b?" (back side)":""}</td><td class="w">${esc(D.points[s[0]].label)} → ${esc(D.points[u[0]].label)}${through?`<br><span class="note">inside ${esc(dv(u[1]))}</span>`:""}</td><td class="n">${n}</td><td class="n">${us(m)}</td><td class="n">${us(p)}</td><td class="n">${us(x)}</td></tr>`}).join("")+`</table><p class="note">~ marks segments between nodes with different clocks. The estimated skew has been subtracted, so treat them as approximate.</p>`
+}
+function pts(){
+  return`<table><tr><th class="n">No.</th><th>Capture point</th><th>Host</th><th class="n">Packets</th><th>Range</th><th class="n">Clock skew</th><th>Basis</th></tr>`+D.points.map((p,i)=>`<tr><td class="n">${i+1}</td><td title="${esc(p.file)}">${esc(p.label)}</td><td>${esc(p.host||"-")}</td><td class="n">${p.n}</td><td class="mono">${wall(p.t0)} - ${wall(p.t1)}</td><td class="n">${p.off.toFixed(3)} ms</td><td>${esc(p.clock)}</td></tr>`).join("")+`</table>`+D.points.flatMap((p,i)=>D.points.findIndex(q=>q.file===p.file&&q.about.join()===p.about.join())<i?[]:p.about.map(a=>`<p class="note"><b>${esc(p.file)}</b> ${esc(a)}</p>`)).join("")+D.notes.map(n=>`<p class="note">${esc(n)}</p>`).join("")+
+  `<p class="note">Devices are told apart by MAC address. Decoder: ${D.tshark?"built-in plus tshark":"built-in only"}.</p>`
+}
+
+/* ---------- controls ---------- */
+$("finds").onclick=e=>{const b=e.target.closest("[data-f]");if(!b)return;const f=D.finds[b.dataset.f];document.querySelectorAll("#finds .item,#comments .item").forEach(x=>x.classList.toggle("on",x===b));if(f.g<0)return;selectGroup(f.g,true);range=f.t==null?null:[f.t,f.t2==null?f.t:f.t2];
+  if(f.js.length){go(Math.max(0,view.indexOf(f.js[0])))}else if(f.t!=null)seek(f.t);else go(0,false)};
+$("comments").onclick=e=>{const b=e.target.closest("[data-c]");if(!b)return;const c=D.comments[b.dataset.c];if(c[0]<0)return;document.querySelectorAll("aside .item").forEach(x=>x.classList.toggle("on",x===b));selectGroup(c[0],true);go(Math.max(0,view.indexOf(c[1])),false);b.classList.add("on")};
+$("side").onchange=e=>{if(e.target.id==="meta"){meta=e.target.checked;drawSide()}};
+$("legend").onmouseover=e=>{const b=e.target.closest("[data-pt]");document.querySelectorAll("#svg .pt").forEach(x=>x.classList.toggle("dim",!!b&&x.dataset.pt!==b.dataset.pt))};
+$("legend").onmouseleave=()=>document.querySelectorAll("#svg .pt.dim").forEach(x=>x.classList.remove("dim"));
+$("groups").onclick=e=>{const b=e.target.closest("[data-g]");if(b){document.querySelectorAll("#finds .item,#comments .item").forEach(x=>x.classList.remove("on"));selectGroup(+b.dataset.g)}};
+$("gq").oninput=drawGroups;$("conv").onchange=()=>{refilter();go(Math.max(cur,0),false)};$("bad").onchange=()=>{refilter();go(Math.max(cur,0),false)};$("pq").oninput=()=>{refilter();if(cur<0)go(0,false)};
+$("list").onscroll=drawList;$("list").onclick=e=>{const b=e.target.closest("[data-i]");if(b){playing=false;paintPlay();go(+b.dataset.i)}};
+$("play").onclick=toggle;$("prev").onclick=()=>{playing=false;paintPlay();go(cur-1)};$("next").onclick=()=>{playing=false;paintPlay();go(cur+1)};
+$("mode").onchange=()=>{const p=playing;playing=false;go(Math.max(cur,0),false);if(p)toggle()};
+$("nextbad").onclick=()=>{playing=false;paintPlay();for(let k=1;k<=view.length;k++){const i=(cur+k)%view.length;if(isBad(D.js[view[i]])&&!(k===1&&false)){go(i);return}}clearFlights();$("hudt").textContent="No problem packets in this conversation"};
+$("tl").onclick=e=>{const r=e.target.getBoundingClientRect();seek((e.clientX-r.left)/r.width*D.span)};
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{tab=b.dataset.t;document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x===b));drawSide()});
+document.onkeydown=e=>{if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;if(e.key===" "){if(e.target.tagName==="BUTTON")e.target.blur();e.preventDefault();toggle()}else if(e.key==="ArrowRight"){e.preventDefault();$("next").click()}else if(e.key==="ArrowLeft"){e.preventDefault();$("prev").click()}};
+let rz;onresize=()=>{clearTimeout(rz);rz=setTimeout(()=>{drawGraph();go(cur,false)},120)};
+$("h1").textContent=D.title;$("h2").textContent=`${cnt(D.points.length,"capture point")} / ${cnt(D.points.reduce((a,p)=>a+p.n,0),"sighting")} / ${(D.span/1e6).toFixed(1)} s`;
+drawFinds();drawComments();selectGroup(0);
+</script>
+</body>
+</html>
