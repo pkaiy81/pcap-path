@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 
-VERSION = "2.1"
+VERSION = "2.1.1"
 EXTS = (".pcap", ".pcapng", ".cap", ".pcap.gz", ".pcapng.gz", ".cap.gz")
 SEV = {"high": "HIGH", "mid": "WARN", "low": "INFO"}
 

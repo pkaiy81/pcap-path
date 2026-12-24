@@ -152,6 +152,8 @@ python3 pcap-upload.py esx1:vmnic1=a.pcapng esx2:vmnic1=b.pcapng --title "Case 1
 URL=$(python3 pcap-upload.py -q capture.pcapng)         # URL だけを出す
 ```
 
+- サーバー自身で `--server http://localhost:PORT` として実行したときは、ほかの PC からも開けるよう、そのマシンのアドレスでリンクを出す。
+- この方法で送った結果は、画面の「Earlier results from this browser」には出ない。リンクを控えておく。
 - 採取点の指定、`--good`、`--ip`、`--port`、`--from`、`--to`、`--name`、`--title`、`--extract`、`--anonymize` などは `pcap-path.py` と同じ。
 - サーバーとパスワードの指定方法は 3 通り。オプション、環境変数、ファイルの順に優先する。
 

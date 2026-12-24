@@ -135,11 +135,15 @@ Findings (2)
   [HIGH] 10 packets disappear after esx1 vmnic1  [at 7.185 s]
   ...
 
-Open the diagram    https://pcap.example.com/r/...
 Download            https://pcap.example.com/r/...?download
 Available until     2026-01-31 14:05, or until the server restarts
+Anyone who has the link and the password can open the result.
+
+Open in a browser:  https://pcap.example.com/r/...
 ```
 
+- Run on the server itself with `--server http://localhost:PORT`, it prints the link with the address of the machine, so that others can open it.
+- Results sent this way are not listed under "Earlier results from this browser"; keep the link.
 - Capture points, `--good`, `--ip`, `--port`, `--from`, `--to`, `--name`, `--title`, `--extract`, `--anonymize` and so on work as in `pcap-path.py`.
 - The server and its password can be given in three ways. Options come first, then the environment, then the file:
 

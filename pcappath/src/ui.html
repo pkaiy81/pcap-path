@@ -67,7 +67,7 @@ header .run button{border-radius:0;color:var(--mute)}header .run button:first-ch
 header .sp{flex:1}
 dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:16px;width:min(480px,92vw)}dialog::backdrop{background:#0006}
 dialog h3{margin:0 0 8px;font-size:14px}dialog .row{display:flex;gap:7px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}dialog input[type=text],dialog textarea{width:100%}dialog textarea{height:190px;background:var(--panel);color:inherit;border:1px solid var(--line);border-radius:5px;padding:6px}
-.nd{cursor:pointer}
+.nd{cursor:pointer}#fl{pointer-events:none}
 svg text{fill:var(--text);font-family:inherit}
 .wire{fill:none;stroke:var(--wire);stroke-width:2}.wire.gap{stroke-dasharray:3 6}.wire.tun{stroke:var(--tun);stroke-width:7;opacity:.28}
 .nd rect{stroke:var(--wire);stroke-width:1.3;fill:var(--node)}.nd.relay rect{fill:var(--relay)}.nd.dr rect{fill:var(--dr)}.nd.far rect,.nd.hidden rect{stroke-dasharray:4 4}
@@ -110,7 +110,7 @@ svg text{fill:var(--text);font-family:inherit}
     <section class="pane"><div class="tools"><button class="tab on" data-t="hops">Path taken</button><button class="tab" data-t="segs">Segment times</button><button class="tab" data-t="tcp">TCP</button><button class="tab" data-t="cmp" hidden>Comparison</button><button class="tab" data-t="pts">Capture points</button></div><div id="side"></div></section>
   </div>
 </main>
-<dialog id="dlg"><form method="dialog"><div id="dlgb"></div></form></dialog>
+<dialog id="dlg"><div id="dlgb"></div></dialog>
 <script type="application/json" id="data">@@DATA@@</script>
 <script>
 "use strict";
@@ -181,13 +181,16 @@ const nameFile=()=>[...new Set(sets().flatMap(s=>s.devs.filter(d=>d.own&&keyOf(d
   const ips=d.ips.filter(ip=>sets().every(q=>holders(q,ip).every(e=>e.name===d.name)));return(d.macs.length&&!ips.length?d.macs:ips.length?ips:d.ips).map(k=>k+" "+d.name)})))].join("\n");
 function save(name,text,type){const a=document.createElement("a");const u=URL.createObjectURL(new Blob([text],{type}));a.setAttribute("href",u);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),5000)}
 function redraw(){drawGraph();go(cur,false);drawSide()}
-function ask(html,ok){$("dlgb").innerHTML=html;const d=$("dlg");d.returnValue="";d.onclose=()=>{if(d.returnValue==="ok")ok()};d.showModal()}
+/* No <form>: the upload page serves reports in a sandbox, where the browser blocks every form, method="dialog" included */
+function ask(html,ok){const d=$("dlg"),end=yes=>{d.close();if(yes)ok()};$("dlgb").innerHTML=html;
+  d.onclick=e=>{const b=e.target.closest("button[value]");if(b)end(b.value==="ok")};
+  d.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing&&e.target.matches("input[type=text]")){e.preventDefault();end(true)}};d.showModal()}
 function rename(i){const d=D.devs[i],k=keyOf(d);if(!k.length)return;
-  ask(`<h3>Name this device</h3><p class="note mono">${esc(k.join(", "))}</p><input type="text" id="nm" maxlength="60" aria-label="Name"><div class="row"><button value="cancel" formnovalidate>Cancel</button><button value="ok">Rename</button></div>`,()=>{setOne(d,$("nm").value.trim());redraw()});
+  ask(`<h3>Name this device</h3><p class="note mono">${esc(k.join(", "))}</p><input type="text" id="nm" maxlength="60" aria-label="Name"><div class="row"><button type="button" value="cancel">Cancel</button><button type="button" value="ok">Rename</button></div>`,()=>{setOne(d,$("nm").value.trim());redraw()});
   $("nm").value=d.own?d.name:"";$("nm").placeholder=d.name;$("nm").focus()}
 $("names").onclick=()=>{
   ask(`<h3>Device names</h3><p class="note">One per line: IP or MAC address, then the name. You can also click a device in the diagram. The same text works as a file for <span class="mono">--names</span> and on the upload page.</p><textarea id="nt" class="mono" aria-label="Names"></textarea><p class="note" id="nmsg">Names are lost when the page is closed unless you save them.</p>
-  <div class="row"><button type="button" id="nload">Load file</button><button type="button" id="ntxt">Save names</button><button type="button" id="nhtml">Save page with names</button><button value="ok">Apply</button></div><input type="file" id="nf" accept=".txt,text/plain" hidden>`,()=>{applyNames();redraw()});
+  <div class="row"><button type="button" id="nload">Load file</button><button type="button" id="ntxt">Save names</button><button type="button" id="nhtml">Save page with names</button><button type="button" value="cancel">Cancel</button><button type="button" value="ok">Apply</button></div><input type="file" id="nf" accept=".txt,text/plain" hidden>`,()=>{applyNames();redraw()});
   $("nt").value=nameFile();
   $("nload").onclick=()=>$("nf").click();$("nf").onchange=async e=>{const f=e.target.files[0];if(f)$("nt").value=($("nt").value.trim()+"\n"+await f.text()).trim()};
   $("ntxt").onclick=()=>{save("names.txt",$("nt").value.trim()+"\n","text/plain")};

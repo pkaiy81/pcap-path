@@ -706,6 +706,7 @@ raw = [open(x, "rb").read() for x in ping_case(drop=(10, 11))]
 s = Srv("--max-upload", "1")
 try:
     code, page = s("GET", "")
+    check("report: no form, the sandbox of the upload page blocks them", "<form" not in open(os.path.join(ROOT, "pcappath", "src", "ui.html"), encoding="utf-8").read().replace("No <form>", ""))
     check("serve: upload page", code == 200 and "@@" not in page and "Drop capture files" in page)
     i, st, res = s.analyze([("../../in.pcap", raw[0], {"host": "client", "point": "eth=0"}), ("fw1-out.pcap", raw[1], {})], names="10.0.0.1 my-pc", title="T <1>")
     check("serve: result of two points", res["state"] == "done" and "2 packets disappear" in res["text"], res)
@@ -774,11 +775,12 @@ try:
     ua, ub, us = os.path.join(ud, "one", "same.pcap"), os.path.join(ud, "two", "same.pcap"), os.path.join(TMP, "saved")
     http_get = lambda link: s("GET", link.split("/", 3)[3], head=au(b"u:s3cret"))
     rc, o_, e_ = up("client:eth0=" + ua, "fw1:out=" + ub, "--name", "10.0.0.1=my-pc", "--title", "Case 1", "--extract", "--save", us)
-    link = re.search(r"Open the diagram +(\S+)", o_)
+    link = re.search(r"Open in a browser: +(\S+)", o_)
     code, page = http_get(link.group(1)) if link else (0, "")
     d = json.loads(re.search(r'id="data">(.*?)</script>', page, re.S).group(1)) if code == 200 else {}
     check("upload: result, link and labels", rc == 0 and "2 packets disappear" in o_ and "Conversations" not in o_ and [p["label"] for p in d["points"]] == ["client eth0", "fw1 out"]
           and any(x["name"] == "my-pc" for x in d["devs"]) and d["title"] == "Case 1", (rc, o_, e_))
+    check("upload: says when the link is for this machine only", "this machine only" in o_ and re.search(r"Open in a browser:  http://127\.0\.0\.1:\d+/r/[\w-]+\n", o_), o_[-300:])
     check("upload: saved files", sorted(os.listdir(us)) == ["Case 1-problems.pcapng", "Case 1.html"], os.listdir(us))
     up(ua, "--title", "Case 1", "--save", us)
     check("upload: saving never overwrites", "Case 1-2.html" in os.listdir(us), os.listdir(us))

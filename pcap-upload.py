@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import signal
+import socket
 import ssl
 import sys
 import time
@@ -173,6 +174,23 @@ class Server:
         if not m:
             raise Failed("%s is not a pcap-path server" % self.url)
         self.limit, self.keep = int(m.group(1)), float(m.group(2))
+
+
+def reachable(server, job):
+    """The address of this machine for others, when the server was given as localhost. None if it does not answer there."""
+    u = urllib.parse.urlsplit(server.url)
+    if u.hostname not in ("localhost", "127.0.0.1", "::1", "0.0.0.0"):
+        return None
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.0.2.1", 9))                  # sends nothing, only picks the outgoing interface
+            ip = s.getsockname()[0]
+        url = "%s://%s%s%s" % (u.scheme, ip, ":%d" % u.port if u.port else "", u.path)
+        req = urllib.request.Request(url + "job/" + job, headers=server.auth)
+        with server.opener.open(req, timeout=3) as r:    # the same server, not only something on that port
+            return url if json.loads(r.read().decode()).get("state") == "done" else None
+    except (OSError, ValueError, AttributeError, http.client.HTTPException):
+        return None
 
 
 class Capture:
@@ -432,6 +450,8 @@ def run(a, screen):
             raise Failed("%s\n       The server or a proxy closed it during the upload: check free disk space and the upload limit of the proxy." % e)
         raise
 
+    base = reachable(server, job) or server.url
+    link = base + "r/" + job
     links = [("html", "Download", "r/%s?download" % job)]
     if "pcapng" in s["extras"]:
         links.append(("pcapng", "Problem packets", "r/%s?pcapng" % job))
@@ -447,11 +467,13 @@ def run(a, screen):
         for word, code in (("HIGH", "1;31"), ("WARN", "33")):
             text = re.sub(r"(?m)^(  )\[%s\]" % word, lambda m: m.group(1) + screen.paint("[%s]" % word, code), text)
         print("\n%s\n" % text)
-        print("%-20s%s" % ("Open the diagram", screen.paint(link, "1;4")))
         for _, what, path in links:
-            print("%-20s%s" % (what, server.url + path))
+            print("%-20s%s" % (what, base + path))
         print("%-20s%s, or until the server restarts" % ("Available until", time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time() + server.keep * 3600))))
         print("Anyone who has the link%s can open the result." % (" and the password" if server.auth else ""))
+        if urllib.parse.urlsplit(base).hostname in ("localhost", "127.0.0.1", "::1", "0.0.0.0"):
+            print("The link works on this machine only. For others, give the server by its own address.")
+        print("\nOpen in a browser:  %s" % screen.paint(link, "1;4"))
     sys.stdout.flush()
     if a.save:
         stem = re.sub(r"[^\w.+() -]", "_", a.title).strip(" .-")[:80] or re.sub(r"(?i)\.(pcapng|pcap|cap)(\.gz)?$", "", caps[0].name)
