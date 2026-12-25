@@ -761,9 +761,13 @@ try:
     check("serve: password", [s("GET", "", head=h)[0] for h in ({}, au(b"u:wrong"), {"Authorization": "Basic !"}, au(b"u:s3cret"))] == [401, 401, 401, 200])
 
     # --- pcap-upload.py
+    tool, uw = os.path.join(TMP, "tool"), os.path.join(TMP, "elsewhere")
+    os.makedirs(tool), os.makedirs(uw)
+    shutil.copy(os.path.join(ROOT, "pcap-upload.py"), tool)
+
     def up(*a, server=None, pw="s3cret", cwd=TMP, **more):
         env = {k: v for k, v in os.environ.items() if not k.startswith("PCAP_PATH_")}
-        r = subprocess.run([sys.executable, os.path.join(ROOT, "pcap-upload.py"), *(["--server", server or "127.0.0.1:%d" % s.port] if server != "" else []), *a], cwd=cwd, stdin=subprocess.DEVNULL,
+        r = subprocess.run([sys.executable, os.path.join(tool, "pcap-upload.py"), *(["--server", server or "127.0.0.1:%d" % s.port] if server != "" else []), *a], cwd=cwd, stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=dict(env, PYTHONIOENCODING="utf-8", **dict(more, **({"PCAP_PATH_PASSWORD": pw} if pw else {}))))
         return r.returncode, r.stdout.decode(), r.stderr.decode()
 
@@ -803,6 +807,20 @@ try:
           and "cannot read" in up(ua, "--env-file", "missing", **none)[2])
     check("upload: the environment comes before .env", "wrong password" in up(ua, server="", pw="no", cwd=ue)[2] and up(ua, "--env-file", bad_env, server="", PCAP_PATH_SERVER=here)[0] == 0)
     check("upload: options come before both", up(ua, "--password", "s3cret", "--env-file", bad_env, pw="no")[0] == 0 and "wrong password" in up(ua, "--password", "no", cwd=ue)[2])
+    with open(os.path.join(tool, ".env"), "w") as f:
+        f.write("PCAP_PATH_SERVER=127.0.0.1:%d\nPCAP_PATH_PASSWORD=s3cret\n" % s.port)
+    check("upload: .env next to the script, from another directory", up(ua, cwd=uw, **none)[0] == 0, up(ua, cwd=uw, **none))
+    with open(os.path.join(uw, ".env"), "w") as f:
+        f.write("OTHER=1\n")
+    check("upload: an unrelated .env does not hide it", up(ua, cwd=uw, **none)[0] == 0)
+    os.symlink(os.path.join(tool, "pcap-upload.py"), os.path.join(uw, "link.py"))
+    r_ = subprocess.run([sys.executable, "link.py", ua], cwd=uw, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env={k: v for k, v in os.environ.items() if not k.startswith("PCAP_PATH_")})
+    check("upload: .env next to the script, through a symbolic link", r_.returncode == 0, r_.stderr)
+    check("upload: its password does not go to another server", "asks for a password" in up(ua, cwd=uw, pw=None)[2])
+    with open(os.path.join(uw, ".env"), "w") as f:
+        f.write("PCAP_PATH_SERVER=127.0.0.1:1\n")
+    check("upload: .env in the current directory comes first", "127.0.0.1:1/" in up(ua, cwd=uw, **none)[2])
+    os.remove(os.path.join(tool, ".env"))
     check("upload: password in the address is refused", "do not put the password" in up(ua, server="http://u:s3cret@127.0.0.1:%d" % s.port)[2])
     with open(os.path.join(ud, "x.txt"), "w") as f:
         f.write("no capture")

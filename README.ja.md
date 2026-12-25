@@ -163,7 +163,7 @@ URL=$(python3 pcap-upload.py -q capture.pcapng)         # URL だけを出す
   | 環境変数 | `PCAP_PATH_SERVER` | `PCAP_PATH_PASSWORD` |
   | `.env` | `PCAP_PATH_SERVER=...` | `PCAP_PATH_PASSWORD=...` |
 
-  `.env` は今いるフォルダーのものを読む。別の場所なら `--env-file FILE`。パスワードがどこにも無く、サーバーが求めるときは入力を促す。
+  `.env` は今いるフォルダーのものを読む。そこに設定が無く、サーバーの指定も無ければ、`pcap-upload.py` と同じ場所のものを使う。1 つのスクリプトを数人で共有でき、その場合は両方のファイルに読み取り権限が要る。別の場所なら `--env-file FILE`。パスワードがどこにも無く、サーバーが求めるときは入力を促す。
 - `--save DIR` は結果のダウンロード、`--open` はブラウザで開く、`--full` は会話ごとの経路も表示する。
 - 独自 CA の証明書なら `--cacert FILE` を付ける。別のマシンへ HTTP のまま送るときは警告を出す。
 - 送信中に Ctrl-C を押すと、送った分をサーバーから消す。解析中なら解析は続き、URL を表示して終わる。

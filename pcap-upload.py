@@ -35,7 +35,8 @@ EXAMPLES = """examples:
 settings, from the environment or a .env file (lines of KEY=VALUE):
   PCAP_PATH_SERVER      same as --server
   PCAP_PATH_PASSWORD    same as --password
-Options come first, then the environment, then the file given with --env-file, or else .env in the current directory.
+Options come first, then the environment, then the file given with --env-file, or else .env in the
+current directory. If that has no settings and no server is given, .env next to this script is used.
 If the server needs a password and none is set, you are asked.
 """
 
@@ -326,7 +327,14 @@ def read_env(path):
 
 
 def settings(a):
-    env = read_env(a.env_file) if a.env_file else read_env(".env") if os.path.isfile(".env") else {}
+    env = {}
+    if a.env_file:
+        env = read_env(a.env_file)
+    elif os.path.isfile(".env"):
+        env = read_env(".env")
+    shared = os.path.join(os.path.dirname(os.path.realpath(__file__)), ".env")
+    if not (a.env_file or env or a.server or os.environ.get("PCAP_PATH_SERVER")) and os.path.isfile(shared):
+        env = read_env(shared)                           # its password is meant for its own server only
     env.update({k: v for k, v in os.environ.items() if k.startswith("PCAP_PATH_") and v})
     a.server = a.server or env.get("PCAP_PATH_SERVER")
     if a.password is None and not a.password_file:
@@ -344,7 +352,7 @@ def arguments(argv):
     p = g.add_mutually_exclusive_group()
     p.add_argument("--password", help="password of the server. Other users of this machine can see it in the process list; a file is safer")
     p.add_argument("--password-file", metavar="FILE", help="read the password from the first line of FILE")
-    g.add_argument("--env-file", metavar="FILE", help="read the settings from FILE (default: .env in the current directory, if there is one)")
+    g.add_argument("--env-file", metavar="FILE", help="read the settings from FILE (default: .env in the current directory, or else next to this script)")
     g.add_argument("--cacert", metavar="FILE", help="CA certificate (PEM) to trust for https")
     g.add_argument("--insecure", action="store_true", help="do not check the certificate of the server (tests only)")
     g = ap.add_argument_group("analysis (same meaning as in pcap-path.py)")

@@ -153,7 +153,7 @@ Open in a browser:  https://pcap.example.com/r/...
   | Environment | `PCAP_PATH_SERVER` | `PCAP_PATH_PASSWORD` |
   | `.env` | `PCAP_PATH_SERVER=...` | `PCAP_PATH_PASSWORD=...` |
 
-  `.env` is read from the current directory; use `--env-file FILE` for another place. If the server needs a password and none is set, you are asked.
+  `.env` is read from the current directory. If there is none with these settings and no server is given, the one next to `pcap-upload.py` is used, so several people can share one copy of the script; they need read access to both files. Use `--env-file FILE` for another place. If the server needs a password and none is set, you are asked.
 - `--save DIR` also downloads the result, `--open` opens it in the browser, `--full` prints the path of each conversation.
 - For a certificate of your own CA, use `--cacert FILE`. With plain HTTP to another machine, a warning is shown.
 - Ctrl-C during the upload removes what was sent. During the analysis, the analysis goes on and the link is printed.
